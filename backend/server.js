@@ -3881,6 +3881,17 @@ const billingAddItemHandler = async (req, res) => {
     try {
       await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
 
+      // Refuse before anything is written: the bill may have been settled while
+      // this screen was open, and a save must never land on a closed bill.
+      const addGuard = await guardOpenBill(transaction, tableNo, {
+        expectedFingerprint: body.expectedFingerprint ?? body.fingerprint,
+        invoiceNo,
+      });
+      if (addGuard) {
+        await transaction.rollback();
+        return res.status(addGuard.status).json(addGuard.body);
+      }
+
       // One open bill per table: the invoice is the table's, not the caller's.
       invoiceNo = await resolveBillInvoice(transaction, tableNo, invoiceNo);
 
@@ -4096,6 +4107,16 @@ const billingRemoveItemHandler = async (req, res) => {
 
     try {
       await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+
+      // Same guard as an add: no write to a bill that has already gone.
+      const removeGuard = await guardOpenBill(transaction, tableNoValue, {
+        expectedFingerprint: body.expectedFingerprint ?? body.fingerprint,
+        invoiceNo: InvoiceNo,
+      });
+      if (removeGuard) {
+        await transaction.rollback();
+        return res.status(removeGuard.status).json(removeGuard.body);
+      }
 
       // Same table, same bill: the invoice is read off the bill, not taken from
       // the request, so a void can never land on a different bill.
@@ -4527,7 +4548,22 @@ const payBillHandler = async (req, res) => {
       const billTableNo = pickString(requestedTableNo || billLookup.recordset?.[0]?.TabelNo, 50);
       if (billLookup.recordset.length === 0) {
         await transaction.rollback();
-        return res.status(404).json({ ok: false, message: 'No bill found for that invoice number.' });
+        return res.status(404).json({
+          ok: false,
+          code: 'BILL_CLOSED',
+          message: 'No open bill was found for that invoice. It may already be settled.',
+        });
+      }
+
+      // The cashier may have taken the payment already. Saying so is far more
+      // useful than silently updating a bill that no longer exists.
+      const payGuard = await guardOpenBill(transaction, billTableNo, {
+        expectedFingerprint: req.body?.expectedFingerprint ?? req.body?.fingerprint,
+        invoiceNo,
+      });
+      if (payGuard) {
+        await transaction.rollback();
+        return res.status(payGuard.status).json(payGuard.body);
       }
 
       // Guard: never close the bill while the POS still has to take the last
@@ -4744,6 +4780,105 @@ const readPosQuantityForItem = async (transaction, tableNo, itemCode) => {
   return billNumber(result.recordset?.[0]?.PosQty);
 };
 
+// ---------------------------------------------------------------------------
+// Is this table's bill still open?
+//
+// A bill disappears from Tbl_HoldUps the moment the cashier settles it, so the
+// app must ask again before it writes anything - the list it was showing may be
+// minutes old. Two tables decide it:
+//
+//   Tbl_HoldUps       rows and not cancelled  -> the POS holds an open bill
+//   Tbl_HoldUpsCloud  rows still unpaid       -> the app holds an open bill
+//
+// Either one is enough. A freshly confirmed order lives only in the cloud for a
+// second or two before the POS merges it, and it is a perfectly valid bill in
+// that window - the POS rows simply have not appeared yet.
+const readBillState = async (runner, tableNo) => {
+  const table = String(tableNo ?? '').trim();
+  if (!table) return { tableNo: '', billIsOpen: false, state: 'closed', posRows: 0, cloudRows: 0, lastTime: null };
+
+  const posReq = runner.request();
+  posReq.input('TableNo', sql.NVarChar(50), table);
+  const posResult = await posReq.query(`
+    SELECT COUNT(*) AS PosRows, MAX(TxnDate) AS LastTime
+    FROM dbo.Tbl_HoldUps WITH (NOLOCK)
+    WHERE LTRIM(RTRIM(TableNo)) = @TableNo
+      AND ISNULL(CANCEL, 0) = 0
+  `);
+
+  const cloudReq = runner.request();
+  cloudReq.input('TabelNo', sql.NVarChar(50), table);
+  const cloudResult = await cloudReq.query(`
+    SELECT COUNT(*) AS CloudRows
+    FROM dbo.Tbl_HoldUpsCloud WITH (NOLOCK)
+    WHERE LTRIM(RTRIM(TabelNo)) = @TabelNo
+      AND (IsPaid = 0 OR IsPaid IS NULL)
+  `);
+
+  const posRows = Number(posResult.recordset?.[0]?.PosRows ?? 0) || 0;
+  const cloudRows = Number(cloudResult.recordset?.[0]?.CloudRows ?? 0) || 0;
+  const open = posRows > 0 || cloudRows > 0;
+
+  return {
+    tableNo: table,
+    billIsOpen: open,
+    state: open ? 'open' : 'closed',
+    posRows,
+    cloudRows,
+    lastTime: posResult.recordset?.[0]?.LastTime ?? null,
+  };
+};
+
+// A short value that changes when the bill on a table is replaced by a new one.
+// The bill screen takes it when it loads and sends it back when saving, so a
+// save that lands on somebody else's brand-new bill can be refused instead of
+// quietly adding food to the wrong customer.
+//
+// Two parts only: the table, and the bill's own invoice number. Deliberately no
+// timestamp - the bill's last activity moves every time a line is touched, so a
+// time in the key would read a perfectly normal bill as changed.
+const billFingerprint = (state, invoiceNo) => [
+  String(state?.tableNo ?? '').trim(),
+  String(invoiceNo ?? '').trim(),
+].join('|');
+
+// Runs inside the caller's transaction, before anything is written. Returns
+// null when the bill may be changed, or the response body to send back.
+const guardOpenBill = async (transaction, tableNo, options) => {
+  const state = await readBillState(transaction, tableNo);
+  if (!state.billIsOpen) {
+    return {
+      status: 409,
+      body: {
+        ok: false,
+        success: false,
+        code: 'BILL_CLOSED',
+        billIsOpen: false,
+        message: 'This bill was settled or voided. Nothing was saved.',
+      },
+    };
+  }
+
+  const expected = String(options?.expectedFingerprint ?? '').trim();
+  if (expected) {
+    const current = billFingerprint(state, options?.invoiceNo);
+    if (expected !== current) {
+      return {
+        status: 409,
+        body: {
+          ok: false,
+          success: false,
+          code: 'BILL_CHANGED',
+          billIsOpen: true,
+          message: 'A different bill is open on this table now. Reopen the bill before changing it.',
+        },
+      };
+    }
+  }
+
+  return null;
+};
+
 const mapOpenBillRow = (row) => {
   const invoiceNo = String(row.CloudInvNo ?? '').trim();
   const netTotal = billNumber(row.NetTotal);
@@ -4922,6 +5057,55 @@ const readShowMyOrdersOnly = async (pool) => {
 const OWNED_BY_SQL = `LTRIM(RTRIM(MAX(NULLIF(LTRIM(RTRIM(ISNULL(StewId, ''))), ''))))`;
 
 // Every open bill, one row per table. ?waitMs=0 (default) answers immediately.
+// A single cheap question: is there still a bill on this table?
+// The bill list is read once when it opens, so a row can be minutes old by the
+// time somebody taps it. This answers before the screen is opened.
+app.get('/api/bills/exists/:tableNo', async (req, res) => {
+  const viewer = readBillViewer(req);
+  if (!viewer || !viewer.userId) {
+    return res.status(401).json({
+      ok: false,
+      code: 'AUTH_REQUIRED',
+      message: 'Your session has expired. Please sign in again.',
+    });
+  }
+
+  const tableNo = String(req.params.tableNo ?? '').trim();
+  if (!tableNo) return res.status(400).json({ ok: false, message: 'tableNo is required.' });
+
+  try {
+    const pool = await poolPromise;
+    const state = await readBillState(pool, tableNo);
+    let invoiceNo = null;
+    if (state.billIsOpen) {
+      const headResult = await pool.request()
+        .input('TableNo', sql.NVarChar(50), tableNo)
+        .query(`${OPEN_BILLS_SQL}
+          HAVING LTRIM(RTRIM(TableNo)) = @TableNo
+        `);
+      const headRow = headResult.recordset?.[0];
+      if (headRow) {
+        const mapped = mapOpenBillRow(headRow);
+        invoiceNo = mapped.invoiceNo;
+      }
+    }
+
+    return res.json({
+      ok: true,
+      exists: state.billIsOpen,
+      state: state.state,
+      posRows: state.posRows,
+      cloudRows: state.cloudRows,
+      invoiceNo,
+      lastTime: state.lastTime,
+      fingerprint: state.billIsOpen ? billFingerprint(state, invoiceNo) : null,
+    });
+  } catch (error) {
+    console.log('[Bills] exists check failed', error?.message ?? error);
+    return res.status(500).json({ ok: false, message: error?.message ?? String(error) });
+  }
+});
+
 app.get('/api/bills/open', async (req, res) => {
   // No valid session, no list. Answering with an empty list would look like
   // "there are no bills", which is a very different message.
@@ -4997,6 +5181,8 @@ app.get('/api/bills/table/:tableNo', async (req, res) => {
   try {
     const pool = await poolPromise;
     let snapshot = await loadTableBill(pool, tableNo);
+    const state = await readBillState(pool, tableNo);
+    const billIsOpen = state.billIsOpen;
 
     while (true) {
       const freshRows = sinceLocal
@@ -5033,6 +5219,9 @@ app.get('/api/bills/table/:tableNo', async (req, res) => {
             pendingAmount: snapshot.pendingAmount,
             pendingQty: snapshot.pendingQty,
             onBill: snapshot.posLines.length > 0,
+            billIsOpen,
+            billState: state.state,
+            fingerprint: billIsOpen ? billFingerprint(state, snapshot.bill?.invoiceNo ?? null) : null,
           },
         });
       }
@@ -5059,6 +5248,8 @@ app.get('/api/bills/by-table/:tableNo', async (req, res) => {
     const pool = await poolPromise;
     const snapshot = await loadTableBill(pool, tableNo);
     const bill = snapshot.bill;
+    const state = await readBillState(pool, tableNo);
+    const billIsOpen = state.billIsOpen;
 
     // Pax, order type and the owning user live on the app side of the bill, so
     // they are read from Tbl_HoldUpsCloud exactly as they were before.
@@ -5151,6 +5342,11 @@ app.get('/api/bills/by-table/:tableNo', async (req, res) => {
         pendingAmount: snapshot.pendingAmount,
         pendingQty: snapshot.pendingQty,
         onBill: snapshot.posLines.length > 0,
+        // Whether the bill still exists at all, and a value that changes when a
+        // different bill appears on this table. The screen keeps both.
+        billIsOpen,
+        billState: state.state,
+        fingerprint: billIsOpen ? billFingerprint(state, bill?.invoiceNo ?? null) : null,
         items,
       },
     });

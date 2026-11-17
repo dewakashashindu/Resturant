@@ -533,6 +533,24 @@ const severityLevelLabel = (level: AlertLevel) => level.toUpperCase();
 
 const SEVERITY_KEYS: AlertLevel[] = ['normal', 'amber', 'red'];
 
+/**
+ * The colour a severity card carries into the Selected Orders sheet.
+ *
+ * Only the values the severity pills on the board already use, split in four.
+ * `accent` is for icons, fills and the sheet's top edge; `strong` is for
+ * anything with text in it, because the red on cream is about 3.6:1 - fine at
+ * 24 pt, too weak at 10 pt. `tint` and `line` give a ticked row a fill it did
+ * not have before: cream on cream left the tick almost invisible.
+ */
+const SEVERITY_SHEET_THEME: Record<
+  AlertLevel,
+  { accent: string; strong: string; tint: string; line: string; idleText: string }
+> = {
+  red: { accent: '#D85A52', strong: '#C24A42', tint: '#FBEDEB', line: '#F0C9C4', idleText: '#9C8E7A' },
+  amber: { accent: '#E8A93F', strong: '#B87A16', tint: '#FCF3E2', line: '#F2D9AE', idleText: '#9C8E7A' },
+  normal: { accent: '#8A7057', strong: '#6B5038', tint: '#F6F1E9', line: '#DFD3C1', idleText: '#9C8E7A' },
+};
+
 // Blink cadence for a pill that actually carries a warning value.
 const SEVERITY_BLINK_MS = 620;
 
@@ -1107,6 +1125,11 @@ function SeverityCardSheet({
   const allSelected = rows.length > 0 && rows.every((row) => selectedIds.includes(row.id));
   const canMove = selectedLines.length > 0 && !busy;
   const goingToProgress = status === 'S';
+  // Severity is the only thing that tells this sheet apart from the item sheet,
+  // so the card that was opened lends it its colour. Applied here at the call
+  // site - the styles it borrows are shared with the other two sheets and must
+  // keep the look they have there.
+  const theme = SEVERITY_SHEET_THEME[level] ?? SEVERITY_SHEET_THEME.normal;
 
   return (
     <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
@@ -1114,6 +1137,7 @@ function SeverityCardSheet({
         <View
           style={[
             styles.detailsSheet,
+            { borderTopWidth: 4, borderTopColor: theme.accent },
             sheetLayout && {
               maxHeight: sheetLayout.sheetMaxHeight,
               ...(sheetLayout.sheetMaxWidth ? { maxWidth: sheetLayout.sheetMaxWidth } : null),
@@ -1123,7 +1147,14 @@ function SeverityCardSheet({
           <View style={styles.detailsHeader}>
             <View style={styles.detailsHeaderCopy}>
               <Text style={styles.detailsEyebrow}>{goingToProgress ? 'TO DO · SELECTED ORDERS' : 'IN PROGRESS · SELECTED ORDERS'}</Text>
-              <Text style={styles.detailsTitle} numberOfLines={1}>{severityLevelLabel(level)}</Text>
+              <View style={styles.severityTitleRow}>
+                <View style={[styles.severityDot, { backgroundColor: theme.accent }]} />
+                <View style={[styles.severityTitlePill, { backgroundColor: theme.tint, borderColor: theme.line }]}>
+                  <Text style={[styles.detailsTitle, styles.severityTitleText, { color: theme.strong }]} numberOfLines={1}>
+                    {severityLevelLabel(level)}
+                  </Text>
+                </View>
+              </View>
               <Text style={styles.detailsSubtitle}>
                 {groups.length} {groups.length === 1 ? 'ITEM' : 'ITEMS'}  ·  {orderNumbers.size} {orderNumbers.size === 1 ? 'ORDER' : 'ORDERS'}
               </Text>
@@ -1146,14 +1177,14 @@ function SeverityCardSheet({
           </View>
 
           <TouchableOpacity
-            style={styles.selectAllButton}
+            style={[styles.selectAllButton, { backgroundColor: theme.tint, borderWidth: 1, borderColor: theme.line }]}
             onPress={() => onToggleAll(rows)}
             disabled={busy || rows.length === 0}
             accessibilityRole="button"
             accessibilityLabel={allSelected ? 'Clear all orders' : 'Select all orders'}
           >
-            <Ionicons name={allSelected ? 'checkbox' : 'square-outline'} size={iconSize(16)} color={COLORS.blue} />
-            <Text style={styles.selectAllText}>{allSelected ? 'Clear all' : 'Select all'}</Text>
+            <Ionicons name={allSelected ? 'checkbox' : 'square-outline'} size={iconSize(16)} color={theme.accent} />
+            <Text style={[styles.selectAllText, { color: theme.strong }]}>{allSelected ? 'Clear all' : 'Select all'}</Text>
           </TouchableOpacity>
           <Text style={styles.detailsHint}>
             Tap an item to select all of its orders, or tap a single order. Only the ticked orders move to {goingToProgress ? 'In Progress' : 'Done'}.
@@ -1167,7 +1198,11 @@ function SeverityCardSheet({
               return (
                 <View key={`card-${group.key}`} style={styles.severityGroupBlock}>
                   <TouchableOpacity
-                    style={[styles.severityGroupHead, groupChecked && styles.severityGroupHeadOn]}
+                    style={[
+                      styles.severityGroupHead,
+                      groupChecked && styles.severityGroupHeadOn,
+                      groupChecked && { backgroundColor: theme.tint, borderColor: theme.line },
+                    ]}
                     onPress={() => onToggleGroup(group.rows)}
                     disabled={busy}
                     activeOpacity={0.78}
@@ -1178,9 +1213,11 @@ function SeverityCardSheet({
                     <Ionicons
                       name={groupChecked ? 'checkbox' : groupPartial ? 'remove-circle-outline' : 'square-outline'}
                       size={iconSize(20)}
-                      color={groupChecked || groupPartial ? COLORS.blue : OperationalColors.muted}
+                      color={groupChecked || groupPartial ? theme.accent : OperationalColors.muted}
                     />
-                    <View style={styles.detailsQty}><Text style={styles.detailsQtyText}>{group.quantity}×</Text></View>
+                    <View style={[styles.detailsQty, groupChecked && { backgroundColor: theme.tint }]}>
+                      <Text style={[styles.detailsQtyText, groupChecked && { color: theme.accent }]}>{group.quantity}×</Text>
+                    </View>
                     <View style={styles.detailsItemCopy}>
                       <Text style={styles.severityGroupName} numberOfLines={1}>{group.code} · {group.name}</Text>
                       <Text style={styles.severityGroupMeta}>
@@ -1194,7 +1231,11 @@ function SeverityCardSheet({
                       return (
                         <TouchableOpacity
                           key={row.id}
-                          style={[styles.detailsItem, checked && styles.detailsItemSelected]}
+                          style={[
+                            styles.detailsItem,
+                            checked && styles.detailsItemSelected,
+                            checked && { backgroundColor: theme.tint, borderColor: theme.line },
+                          ]}
                           onPress={() => onToggleLine(row)}
                           disabled={busy}
                           activeOpacity={0.75}
@@ -1202,8 +1243,10 @@ function SeverityCardSheet({
                           accessibilityState={{ checked }}
                           accessibilityLabel={`Select ${row.itemName} for order ${row.orderNo}`}
                         >
-                          <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={iconSize(22)} color={checked ? COLORS.blue : OperationalColors.muted} />
-                          <View style={styles.detailsQty}><Text style={styles.detailsQtyText}>{row.quantity}×</Text></View>
+                          <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={iconSize(22)} color={checked ? theme.accent : OperationalColors.muted} />
+                          <View style={[styles.detailsQty, checked && { backgroundColor: theme.tint }]}>
+                            <Text style={[styles.detailsQtyText, checked && { color: theme.accent }]}>{row.quantity}×</Text>
+                          </View>
                           <View style={styles.detailsItemCopy}>
                             <Text style={styles.detailsItemName}>ORDER {row.orderNo}  ·  TABLE {row.tableNo || '—'}</Text>
                             <Text style={styles.detailsItemCode}>{row.stewardName || '—'}  ·  {ageLabel(row.placedTime, now)}</Text>
@@ -1225,14 +1268,30 @@ function SeverityCardSheet({
 
           <View style={styles.modalActions}>
             <TouchableOpacity
-              style={[styles.modalActionButton, styles.nextButton, !canMove && styles.modalActionDisabled]}
+              style={[
+                styles.modalActionButton,
+                styles.nextButton,
+                {
+                  backgroundColor: canMove ? theme.strong : theme.tint,
+                  borderWidth: canMove ? 0 : 1,
+                  borderColor: theme.line,
+                },
+              ]}
               onPress={() => onMove(selectedLines)}
               disabled={!canMove}
               accessibilityRole="button"
               accessibilityLabel={`Move ${selectedLines.length} selected orders`}
             >
-              {isMoving ? <ActivityIndicator size="small" color={COLORS.white} /> : <Ionicons name="arrow-forward-outline" size={iconSize(17)} color={COLORS.white} />}
-              <Text style={styles.nextButtonText}>
+              {isMoving ? (
+                <ActivityIndicator size="small" color={COLORS.white} />
+              ) : (
+                <Ionicons
+                  name="arrow-forward-outline"
+                  size={iconSize(17)}
+                  color={canMove ? COLORS.white : theme.idleText}
+                />
+              )}
+              <Text style={[styles.nextButtonText, !canMove && { color: theme.idleText }]}>
                 {selectedLines.length > 0
                   ? `Move ${selectedLines.length} to ${goingToProgress ? 'In Progress' : 'Done'}`
                   : `Move to ${goingToProgress ? 'In Progress' : 'Done'}`}
@@ -2821,6 +2880,12 @@ const baseStyles = StyleSheet.create({
   detailsIdentityBlock: { flex: 1, minWidth: 0, paddingVertical: 6 },
   detailsIdentityLabel: { color: COLORS.textMuted, fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
   detailsTitle: { color: COLORS.navy, fontSize: 24, fontWeight: '900', marginTop: 2 },
+  // Severity pill around the sheet title. Only the severity sheet uses these;
+  // the number that fills them comes from SEVERITY_SHEET_THEME.
+  severityTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 3 },
+  severityDot: { width: 8, height: 8, borderRadius: 4 },
+  severityTitlePill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 1, borderRadius: 8, borderWidth: 1 },
+  severityTitleText: { marginTop: 0 },
   detailsTableHero: { minWidth: 98, paddingHorizontal: 9, paddingVertical: 6, alignItems: 'center', borderRadius: 11, backgroundColor: COLORS.blueSoft, borderWidth: 1, borderColor: OperationalColors.header },
   detailsTableNumber: { color: COLORS.navy, fontSize: 24, fontWeight: '900', marginTop: 2 },
   detailsSubtitle: { color: COLORS.textMuted, fontSize: 11, fontWeight: '700', marginTop: 3 },

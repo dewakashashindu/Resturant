@@ -24,6 +24,7 @@ import { CartItem, useCartStore } from '../../services/cartStore';
 import useItemStore from '../../services/itemStore';
 import { useOrderStore } from '../../services/orderStore';
 import { useMenuSessionStore } from '../../services/menuSessionStore';
+import { armCustomerPrompt, disarmCustomerPrompt } from '../../services/customerPromptStore';
 
 type CartDisplayItem = CartItem & {
   isExisting?: boolean;
@@ -636,6 +637,11 @@ export default function CartScreen() {
         useMenuSessionStore.getState().clearDiningSession();
       }
 
+      // Ask for the customer details on the bill screen that is about to open -
+      // armed here, spent once there. A bill opened by hand from the list never
+      // arms this, so it never raises the popup.
+      armCustomerPrompt(generatedTableNo, finalInvoiceNo);
+
       router.push({
         pathname: '/Screens/BillingScreen',
         params: {
@@ -648,14 +654,14 @@ export default function CartScreen() {
           status: status ?? '',
           fromBilling: isFromBilling ? '1' : undefined,
           fromCart: isFromBilling ? '1' : undefined,
-          // Ask for the customer details on this arrival, unless they were
-          // already saved for this table.
-          customerPrompt: '1',
           forceRefresh: Date.now().toString(),
         },
       });
     } catch (error) {
       console.error('confirmCart exception', error);
+      // Nothing was saved, so nothing should be asked when the steward next
+      // opens a bill - not even this one.
+      disarmCustomerPrompt();
       Alert.alert('Error', 'Failed to save order');
     } finally {
       setConfirming(false);

@@ -111,6 +111,8 @@ export default function ModeSelectionScreen() {
   // 'all' for a manager or when the profile allows every bill.
   const [heldBillsScope, setHeldBillsScope] = useState<'mine' | 'all' | null>(null);
   const [heldBillsError, setHeldBillsError] = useState('');
+  // Which row is being checked right now, so a second tap cannot start twice.
+  const [checkingBillTableNo, setCheckingBillTableNo] = useState<string | null>(null);
 
   // ── Handlers & side-effects ────────────────────────────────────────────────
   // Every open bill, straight from the POS bill table (Tbl_HoldUps). A bill that
@@ -182,18 +184,61 @@ export default function ModeSelectionScreen() {
     setBillOverlayVisible(true);
   };
 
-  const handleHeldTableSelect = (bill: HeldBill) => {
-    setBillOverlayVisible(false);
-    router.replace({
-      pathname: '/Screens/BillingScreen',
-      params: {
-        tableName: bill.tableNo,
-        tableNo: bill.tableNo,
-        // A bill the central system opened has no invoice; the screen works from
-        // the table number and the server decides the value when saving.
-        invoiceNo: bill.invoiceNo,
-      },
-    });
+  // The list is read once when the modal opens, so a row can be minutes old.
+  // Ask the server whether the bill is still there before opening it: a settled
+  // bill must never be reopened, or the next steward adds food to nothing.
+  const handleHeldTableSelect = async (bill: HeldBill) => {
+    if (checkingBillTableNo) return;
+    setCheckingBillTableNo(bill.tableNo);
+    try {
+      const response = await apiClient.fetchBillExists(bill.tableNo);
+      const data: any = response.data ?? {};
+
+      if (!response.ok) {
+        if (data.code === 'AUTH_REQUIRED') {
+          Alert.alert('Session Expired', 'Please sign in again.', [
+            {
+              text: 'OK',
+              onPress: () => {
+                import('../../services/authStore')
+                  .then((mod) => mod.useAuthStore.getState().forceLogout())
+                  .catch(() => {});
+              },
+            },
+          ]);
+          return;
+        }
+        Alert.alert('Bill not available', String(data.message ?? 'Could not open this bill.'));
+        return;
+      }
+
+      if (!data.exists) {
+        // Taken at the cashier while the list was open: drop the row and say so.
+        setHeldBills((current) => current.filter((row) => row.tableNo !== bill.tableNo));
+        Alert.alert(
+          'Bill no longer open',
+          'This bill was settled or voided at the cashier, so it cannot be changed here.',
+        );
+        return;
+      }
+
+      setBillOverlayVisible(false);
+      router.replace({
+        pathname: '/Screens/BillingScreen',
+        params: {
+          tableName: bill.tableNo,
+          tableNo: bill.tableNo,
+          // A bill the central system opened has no invoice; the screen works from
+          // the table number and the server decides the value when saving.
+          invoiceNo: String(data.invoiceNo ?? bill.invoiceNo ?? ''),
+          billFingerprint: String(data.fingerprint ?? ''),
+        },
+      });
+    } catch {
+      Alert.alert('Bill not available', 'Could not reach the server. Please try again.');
+    } finally {
+      setCheckingBillTableNo(null);
+    }
   };
 
   // ── JSX ────────────────────────────────────────────────────────────────────
@@ -306,7 +351,11 @@ export default function ModeSelectionScreen() {
                           <Text style={s.heldTableTime}>{formatBillTime(item.lastTime)}</Text>
                         </View>
 
-                        <Text style={s.heldTableChevron}>›</Text>
+                        {checkingBillTableNo === item.tableNo ? (
+                          <ActivityIndicator size="small" color={OperationalColors.primary} />
+                        ) : (
+                          <Text style={s.heldTableChevron}>›</Text>
+                        )}
                       </TouchableOpacity>
                     )}
                   />

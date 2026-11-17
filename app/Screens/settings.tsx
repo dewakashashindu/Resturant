@@ -600,7 +600,7 @@ export default function SettingsScreen() {
             </View>
             </View>
 
-            <View style={landscapeCell}>
+            <View style={[landscapeCell, s.hiddenSystemSettings]}>
             <Text style={s.sectionLabel}>System Setting</Text>
             <View style={s.notificationSettingsCard}>
               <TouchableOpacity

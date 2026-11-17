@@ -1310,6 +1310,23 @@ export const apiClient = {
     }
   },
 
+  /**
+   * Is there still a bill on this table?
+   * The bill list is read once when it opens, so a row can be minutes old by
+   * the time somebody taps it. This answers before the screen is opened.
+   */
+  fetchBillExists: async (tableNo: string) => {
+    try {
+      const url = `${getDynamicApiBaseUrl()}/api/bills/exists/${encodeURIComponent(String(tableNo ?? '').trim())}`;
+      const response = await fetch(url, { headers: await buildAuthHeaders() });
+      const data = await parseResponseBody(response);
+      return { ok: response.ok, data };
+    } catch (err) {
+      const msg = (err as any)?.message ?? String(err);
+      return { ok: false, data: { message: msg } };
+    }
+  },
+
   fetchUnpaidBills: async () => {
     try {
       const url = `${getDynamicApiBaseUrl()}/api/unpaid-bills`;

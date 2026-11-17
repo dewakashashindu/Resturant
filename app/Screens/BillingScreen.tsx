@@ -27,6 +27,7 @@ import useItemStore from '../../services/itemStore';
 import { useOrderStore } from '../../services/orderStore';
 import { performLogout } from '../../services/sessionActions';
 import { useAppSettingsStore } from '../../services/appSettings';
+import { consumeCustomerPrompt } from '../../services/customerPromptStore';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type VoidPresetItem = {
@@ -55,7 +56,7 @@ export default function BillingScreen() {
     floor,
     invoiceNo: routeInvoiceNo,
     fromCart,
-    customerPrompt,
+    billFingerprint: routeBillFingerprint,
     forceRefresh,
   } = useLocalSearchParams<{
     tableName?: string;
@@ -66,7 +67,7 @@ export default function BillingScreen() {
     invoiceNo?: string;
     fromBilling?: string;
     fromCart?: string;
-    customerPrompt?: string;
+    billFingerprint?: string;
     forceRefresh?: string;
   }>();
 
@@ -216,6 +217,11 @@ export default function BillingScreen() {
   } | null>(null);
   const [billSyncError, setBillSyncError] = useState('');
   const billSyncSinceRef = useRef<number>(0);
+  // Whether the bill still exists, and the value that changes when a different
+  // bill appears on this table. Both come from the server on every load.
+  const [billIsOpen, setBillIsOpen] = useState(true);
+  const [billClosedNotice, setBillClosedNotice] = useState('');
+  const billFingerprintRef = useRef<string>(String(routeBillFingerprint ?? ''));
 
   const [billingRemarkVisible, setBillingRemarkVisible] = useState(false);
   const [billingRemarkItemId, setBillingRemarkItemId] = useState<string | null>(null);
@@ -271,10 +277,6 @@ export default function BillingScreen() {
   const [customerLookupCusCode, setCustomerLookupCusCode] = useState('');
   const [isSavingCustomer, setIsSavingCustomer] = useState(false);
   const [hasCustomerRecord, setHasCustomerRecord] = useState(false);
-  // One automatic popup per bill. Dismissing it never re-opens on its own; the
-  // header button always can. The key is remembered so moving to another table
-  // asks again, while the same table does not nag on every re-render.
-  const customerAutoShownForKeyRef = useRef('');
   // Nothing is written to storage any more: the popup is not a "once per bill"
   // question. It is asked when the bill screen is entered from the cart, and it
   // is skipped only when the details are already saved for this table.
@@ -290,8 +292,13 @@ export default function BillingScreen() {
   // A second tap while the first save is still running would fire a second set
   // of requests against the same invoice — exactly the concurrent pattern that
   // deadlocked SQL Server. The label also tells the steward that work is going.
-  const footerButtonLabel = isSavingBillingChanges ? 'Saving…' : 'Save Changes';
-  const footerButtonBackgroundColor = isBillChanged ? OperationalColors.primary : OperationalColors.muted;
+  const footerButtonLabel = isSavingBillingChanges
+    ? 'Saving…'
+    : !billIsOpen
+      ? 'Bill closed'
+      : 'Save Changes';
+  const footerButtonBackgroundColor =
+    isBillChanged && billIsOpen ? OperationalColors.primary : OperationalColors.muted;
 
   const now = new Date();
   const timeStr = now.toLocaleTimeString('en-US', {
@@ -336,6 +343,9 @@ export default function BillingScreen() {
       const data = response.data.data;
       const posLines = Array.isArray(data.posLines) ? data.posLines : [];
       const pendingLines = Array.isArray(data.pendingLines) ? data.pendingLines : [];
+
+      if (typeof data.billIsOpen === 'boolean') setBillIsOpen(data.billIsOpen);
+      if (data.fingerprint) billFingerprintRef.current = String(data.fingerprint);
 
       const lockMap: Record<string, number> = {};
       posLines.forEach((line: any) => {
@@ -466,6 +476,40 @@ export default function BillingScreen() {
       setIsLoadingBillFromDb(false);
     }
   }, [routeInvoiceNo, tableName, tableNo, localPax, foreignPax, fromCart, resolvePaxValue]);
+
+  // ── Bill closed handling ───────────────────────────────────────────────────
+  // The central system deletes a bill's rows when the cashier settles it. If a
+  // save comes back saying so, nothing was written - this only tells the
+  // steward why, and lets them reload the bill or walk away from it.
+  const handleBillGone = useCallback((code: string, message: string) => {
+    setBillIsOpen(false);
+    setBillClosedNotice(message);
+    const isDifferentBill = code === 'BILL_CHANGED';
+    Alert.alert(
+      isDifferentBill ? 'Different bill on this table' : 'Bill already closed',
+      message,
+      [
+        {
+          text: 'Reload bill',
+          onPress: () => {
+            setBillClosedNotice('');
+            void loadTableBill(0);
+            void fetchOrderDetails();
+          },
+        },
+        {
+          text: 'Back to bills',
+          style: 'destructive',
+          onPress: () => {
+            setCartItemsInStore([]);
+            useOrderStore.getState().clearLastConfirmedOrder();
+            router.replace('/Screens/operation');
+          },
+        },
+      ],
+      { cancelable: false },
+    );
+  }, [loadTableBill, fetchOrderDetails, setCartItemsInStore, router]);
 
   // ── useFocusEffect ─────────────────────────────────────────────────────────
   useFocusEffect(
@@ -891,17 +935,18 @@ export default function BillingScreen() {
   // the sign-in screen, then the device is signed out exactly like the Logout
   // button does it - workstation released, session cleared, back to the lock.
   //
-  // It only applies to the popup that opens by itself after an order. One
-  // opened by hand from the bill header is just an edit, and never signs out.
+  // It does not matter how the popup got there. One that opened by itself after
+  // an order and one opened by hand from the bill header are answered the same
+  // way, and both end the session. A failed save is not an answer, so it does
+  // not sign anybody out.
   const finishCustomerPrompt = useCallback(() => {
     closeCustomerModal();
     const autoLogout = useAppSettingsStore.getState().autoLogoutAfterCustomerPrompt === true;
-    const wasAutoOpened = String(customerPrompt ?? '') === '1';
-    if (!autoLogout || !wasAutoOpened) return;
+    if (!autoLogout) return;
     if (customerAutoLogoutRef.current) return;
     customerAutoLogoutRef.current = true;
     void performLogout(router, { clearOrder: true });
-  }, [closeCustomerModal, customerPrompt, router]);
+  }, [closeCustomerModal, router]);
 
   // Typing a phone switches the form to phone mode and clears the email, and
   // the other way round: the two can never both be filled.
@@ -1020,14 +1065,17 @@ export default function BillingScreen() {
   // already saved for this table: those are shown under the logo instead, and
   // the header button re-opens the popup for anyone who wants to change them.
   //
+  // The cart leaves a one-shot flag behind (services/customerPromptStore) and
+  // this spends it. A flag rather than a route param on purpose: a param is
+  // still there after a remount or a back press, so the popup used to be able
+  // to reappear over a bill the steward had picked by hand. The flag is gone
+  // after the first read, and a hand-opened bill never set one.
+  //
   // Skipping counts for this visit only, so the popup never re-opens while the
   // steward is working on the same bill.
-  const customerPromptVisitKey = `${customerTableKey}|${customerInvoiceNo}|${String(forceRefresh ?? '')}`;
   useEffect(() => {
-    if (String(customerPrompt ?? '') !== '1') return;
     if (!customerTableKey && !customerInvoiceNo) return;
-    if (customerAutoShownForKeyRef.current === customerPromptVisitKey) return;
-    customerAutoShownForKeyRef.current = customerPromptVisitKey;
+    if (!consumeCustomerPrompt(customerTableKey, customerInvoiceNo)) return;
     let cancelled = false;
     void (async () => {
       const stored = await loadCustomerContact();
@@ -1036,7 +1084,7 @@ export default function BillingScreen() {
       setIsCustomerModalVisible(true);
     })();
     return () => { cancelled = true; };
-  }, [customerPrompt, customerPromptVisitKey, customerTableKey, customerInvoiceNo, loadCustomerContact]);
+  }, [customerTableKey, customerInvoiceNo, loadCustomerContact]);
 
 const goBack = useCallback(() => {
   if (isBillChanged) {
@@ -1399,6 +1447,7 @@ const goBack = useCallback(() => {
               mgrId: String(
                 voidMetadata[menuItemCode]?.managerId ?? '',
               ).trim(),
+              expectedFingerprint: billFingerprintRef.current || undefined,
             } as any);
           },
         );
@@ -1436,6 +1485,7 @@ const goBack = useCallback(() => {
             lPax,
             fPax,
             mgrId: String(itemMeta.managerId ?? '').trim(),
+            expectedFingerprint: billFingerprintRef.current || undefined,
           } as any);
         });
 
@@ -1449,6 +1499,19 @@ const goBack = useCallback(() => {
         }
         const failed = results.find((result) => !result.ok);
         if (failed) {
+          const failedCode = String((failed.data as any)?.code ?? '');
+          // The bill was settled, or a different bill took over the table while
+          // this screen was open. Nothing was written - say so plainly.
+          if (failedCode === 'BILL_CLOSED' || failedCode === 'BILL_CHANGED') {
+            handleBillGone(
+              failedCode,
+              String(
+                (failed.data as any)?.message ??
+                  'This bill can no longer be changed.',
+              ),
+            );
+            return;
+          }
           const serverMsg =
             failed.data &&
             (failed.data.message || JSON.stringify(failed.data));
@@ -1784,7 +1847,26 @@ const goBack = useCallback(() => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[s.content, { paddingBottom: insets.bottom }]}
       >
-        {billSyncPhase !== 'idle' ? (
+        {!billIsOpen ? (
+          <View style={[s.billSyncCard, s.billSyncCardError]}>
+            <Text style={[s.billSyncTitle, s.billSyncTitleError]}>Bill closed</Text>
+            <Text style={s.billSyncText}>
+              {billClosedNotice ||
+                'This bill was settled or voided at the cashier. Nothing can be saved.'}
+            </Text>
+            <TouchableOpacity
+              style={s.billSyncRetry}
+              activeOpacity={0.85}
+              onPress={() => {
+                setBillClosedNotice('');
+                void loadTableBill(0);
+                void fetchOrderDetails();
+              }}
+            >
+              <Text style={s.billSyncRetryText}>Reload bill</Text>
+            </TouchableOpacity>
+          </View>
+        ) : billSyncPhase !== 'idle' ? (
           <View
             style={[
               s.billSyncCard,
@@ -1956,6 +2038,13 @@ const goBack = useCallback(() => {
                 style={s.addMoreBtn}
                 activeOpacity={0.85}
                 onPress={() => {
+                  if (!billIsOpen) {
+                    Alert.alert(
+                      'Bill closed',
+                      'This bill was settled or voided at the cashier. Reopen the bill to add items.',
+                    );
+                    return;
+                  }
                   const activeOrderType: string =
                     (lastConfirmedOrder as any)?.orderType ||
                     String(useOrderStore.getState().lastConfirmedOrder?.orderType ?? '') ||
@@ -2067,9 +2156,9 @@ const goBack = useCallback(() => {
             { backgroundColor: footerButtonBackgroundColor },
             !isBillChanged && { opacity: 0.6 },
           ]}
-          activeOpacity={isBillChanged && !isSavingBillingChanges ? 0.85 : 1}
+          activeOpacity={isBillChanged && billIsOpen && !isSavingBillingChanges ? 0.85 : 1}
           onPress={handleSaveChanges}
-          disabled={!isBillChanged || isSavingBillingChanges}
+          disabled={!isBillChanged || !billIsOpen || isSavingBillingChanges}
         >
           <Text style={s.printText}>{footerButtonLabel}</Text>
         </TouchableOpacity>
