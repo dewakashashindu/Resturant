@@ -222,6 +222,9 @@ const fetchAllMenuItemsInBatches = async (
         ? payload
         : [];
     total = Number((payload as any).total ?? total ?? 0) || total;
+    if (pageItems.some(item => !Object.prototype.hasOwnProperty.call(item, 'SetMenu') || !Object.prototype.hasOwnProperty.call(item, 'ComboItems') || !Object.prototype.hasOwnProperty.call(item, 'AskForPrice'))) {
+      return { ok: false, items: [], error: 'Menu information could not be updated. Please contact support.' };
+    }
     allItems.push(...pageItems);
     onProgress?.(allItems.length, total);
 
@@ -292,10 +295,13 @@ export const useItemStore = create<ItemStoreState>((set, get) => ({
 
         const cacheEmpty = snapshot.items.length === 0;
         const dateStale  = storedSyncDate !== todayDate;
+        // Same-day caches created before set-menu support have no flags.
+        // Refresh without throwing the offline cache away if the server is down.
+        const flagsMissing = snapshot.items.some(item => !Object.prototype.hasOwnProperty.call(item, 'SetMenu') || !Object.prototype.hasOwnProperty.call(item, 'ComboItems') || !Object.prototype.hasOwnProperty.call(item, 'AskForPrice'));
 
-        if (cacheEmpty || dateStale) {
+        if (cacheEmpty || dateStale || flagsMissing) {
           console.log('[ItemStore] hydrateItems: fetching from API', {
-            reason: cacheEmpty ? 'empty_cache' : 'new_day',
+            reason: cacheEmpty ? 'empty_cache' : flagsMissing ? 'missing_menu_flags' : 'new_day',
             storedSyncDate,
             todayDate,
           });

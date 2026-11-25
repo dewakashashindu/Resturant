@@ -668,7 +668,7 @@ export default function LoginScreen() {
               } else if (result.status === 'server_unreachable') {
                 setUsernameError('Cannot reach server. Check your network or backend IP.');
               } else if (result.status === 'db_error') {
-                setUsernameError('Database error. Please try again later.');
+                setUsernameError('The sign-in service is temporarily unavailable. Please try again shortly.');
               }
             } catch (_) {
               setUsernameError('Cannot reach server. Check your network or backend IP.');

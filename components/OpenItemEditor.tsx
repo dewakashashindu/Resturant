@@ -1,0 +1,26 @@
+import React, { useEffect, useState } from 'react';
+import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { OperationalColors as C } from '../constants/operationalTheme';
+import { useOpenItemEditor, validateOpenDraft } from '../services/openItemEditor';
+import { useCartStore } from '../services/cartStore';
+import { useOrderStore } from '../services/orderStore';
+import { apiClient, getCachedOrderDescriptions } from '../services/api';
+export default function OpenItemEditor() {
+ const {draft,close}=useOpenItemEditor();
+ const [name,setName]=useState(''),[price,setPrice]=useState(''),[qty,setQty]=useState(1),[remarks,setRemarks]=useState(''),[error,setError]=useState('');
+ const [presets,setPresets]=useState<string[]>([]);
+ useEffect(()=>{if(!draft)return;setName(draft.openItemDes || draft.menuItmDes);setPrice(String(draft.salesPrice));setQty(draft.quantity);setRemarks(draft.itemRemarks || '');setError('');setPresets(getCachedOrderDescriptions());let active=true;apiClient.getOrderDescriptions().then(rows=>{if(active&&rows.length)setPresets(rows)}).catch(()=>{});return()=>{active=false}},[draft]);
+ if(!draft)return null;
+ const cancel=()=>Alert.alert('Discard changes?','Your saved cart will not change.',[{text:'Keep editing',style:'cancel'},{text:'Discard',style:'destructive',onPress:close}]);
+ const save=()=>{
+  const message=validateOpenDraft(name,Number(price),qty);if(message){setError(message);return}
+  const current=useCartStore.getState().cartItems.find(x=>x.menuItemCode===draft.menuItemCode);
+  const confirmed=useOrderStore.getState().lastConfirmedOrder?.items.some(x=>x.menuItemCode===draft.menuItemCode);
+  if(current?.readOnly||(current?.posQty??0)>0||(current?.lockedQty??0)>0||confirmed){setError('This item is already on a bill and cannot be customised here.');return}
+  useCartStore.getState().upsertCartItem({...current,...draft,menuItmDes:name.trim(),openItm:'Y',openItemDes:name.trim(),salesPrice:Number(price),quantity:qty,itemRemarks:remarks.trim()});close();
+ };
+ const total=Number(price)*qty;
+ return <Modal visible animationType="slide" onRequestClose={cancel}><SafeAreaView style={s.root}><View style={s.header}><TouchableOpacity onPress={cancel} style={s.button}><Text>‹ Back</Text></TouchableOpacity><Text style={s.title}>Customise open item</Text></View><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"><Text style={s.badge}>OPEN ITEM</Text><Text style={s.hint}>Item code: {draft.menuItemCode} · One name/price per item code in this order. Reopening edits the existing line.</Text><Text style={s.label}>Item name *</Text><TextInput accessibilityLabel="Open item name" style={s.input} maxLength={100} value={name} onChangeText={setName}/><Text style={s.label}>Unit price (LKR) *</Text><TextInput accessibilityLabel="Open item unit price" style={s.input} keyboardType="decimal-pad" value={price} onChangeText={setPrice} placeholder="Price must be greater than 0"/><View style={s.row}><Text style={s.label}>Quantity</Text><TouchableOpacity style={s.button} onPress={()=>setQty(q=>Math.max(1,q-1))}><Text>−</Text></TouchableOpacity><Text>{qty}</Text><TouchableOpacity style={s.button} onPress={()=>setQty(q=>Math.min(500,q+1))}><Text>＋</Text></TouchableOpacity></View><Text style={s.label}>Item remarks</Text><TextInput accessibilityLabel="Open item remarks" multiline maxLength={500} style={[s.input,{minHeight:90}]} value={remarks} onChangeText={setRemarks}/><View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{presets.map((text,i)=><TouchableOpacity key={`${i}-${text}`} style={s.button} onPress={()=>setRemarks(old=>{const tags=old.split(',').map(x=>x.trim()).filter(Boolean);return tags.includes(text)?old:[...tags,text].join(', ').slice(0,500)})}><Text>{text}</Text></TouchableOpacity>)}</View><Text style={s.hint}>Edit or remove remarks directly in the note field.</Text>{!!error&&<Text accessibilityRole="alert" style={{color:'#a33d2b',marginTop:15}}>{error}</Text>}</ScrollView><View style={s.bottom}><Text style={s.title}>LKR {Number.isFinite(total)&&total>0?total.toFixed(2):'0.00'}</Text><TouchableOpacity style={[s.button,{backgroundColor:C.primary}]} onPress={save}><Text style={{color:'#fff'}}>Save to cart</Text></TouchableOpacity></View></SafeAreaView></Modal>;
+}
+const s=StyleSheet.create({root:{flex:1,backgroundColor:C.canvas},header:{padding:14,backgroundColor:C.header,flexDirection:'row',alignItems:'center',gap:12},content:{padding:20},title:{fontSize:18,fontWeight:'700',color:C.text},badge:{fontWeight:'800',fontSize:12,color:C.primary,marginBottom:12},hint:{fontSize:12,color:C.muted,lineHeight:20,marginBottom:14},label:{fontSize:13,fontWeight:'600',marginTop:16,marginBottom:8,color:C.text},input:{backgroundColor:C.surface,borderWidth:1,borderColor:C.border,borderRadius:10,padding:14,color:C.text,fontSize:16,marginBottom:12},button:{minHeight:44,minWidth:44,padding:12,borderWidth:1,borderColor:C.border,borderRadius:10,alignItems:'center',justifyContent:'center'},row:{flexDirection:'row',alignItems:'center',gap:14},bottom:{padding:16,borderTopWidth:1,borderColor:C.border,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}});

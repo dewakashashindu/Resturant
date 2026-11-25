@@ -1,3 +1,6 @@
+import { useOpenItemEditor } from '../../services/openItemEditor';
+import { ComboSelection, comboTotal } from '../../services/setMenu';
+import { useSetMenuEditor } from '../../services/setMenuEditor';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -110,6 +113,11 @@ type CustomerCartItem = {
   qty: number;
   itemRemarks: string;
   readOnly: boolean;
+  openItm?: 'Y' | 'N';
+  openItemDes?: string;
+  comboRmks?: string;
+  setMenu?: boolean;
+  comboSelections?: ComboSelection[];
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -219,7 +227,7 @@ interface CartRowProps {
 }
 
 const CartRow = React.memo(({ item, onInc, onDec, onRemove, onRemarks }: CartRowProps) => {
-  const lineTotal = item.unitPrice * item.qty;
+  const lineTotal = item.unitPrice * item.qty + comboTotal(item.comboSelections);
 
   return (
     <View style={[rowStyles.card, item.readOnly && rowStyles.cardReadOnly]}>
@@ -245,7 +253,17 @@ const CartRow = React.memo(({ item, onInc, onDec, onRemove, onRemarks }: CartRow
           )}
         </View>
 
-        <Text style={rowStyles.unitPrice}>{formatPrice(item.unitPrice)} / item</Text>
+        {item.openItm === 'Y' && <View><Text style={{ color: '#6B5038', fontWeight: '700' }}>OPEN ITEM</Text>{!item.readOnly && <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => { const current = useCartStore.getState().cartItems.find(x => x.menuItemCode === item.itemCode); if(current)useOpenItemEditor.getState().open(current); }}><Text>Edit name / price / remarks →</Text></TouchableOpacity>}</View>}
+        {item.setMenu && <View>
+          <Text style={{ color: '#6B5038', fontWeight: '700', paddingTop: 8 }}>SET MENU</Text>
+          <Text style={{ fontSize: 12, paddingTop: 10 }}>Base: {formatPrice(item.unitPrice)} × {item.qty} = {formatPrice(item.unitPrice * item.qty)}</Text>
+          {(item.comboSelections ?? []).map(c => <Text key={c.lineId} style={{ fontSize: 12, marginTop: 6 }}>Plate {c.plateNumber} · {c.description} × 1 · {formatPrice(c.salesPrice)}</Text>)}
+          <Text style={{ fontSize: 12, paddingTop: 5 }}>Addons total: {formatPrice(comboTotal(item.comboSelections))}</Text>
+          <Text style={{ fontSize: 12, paddingTop: 5, fontWeight: '700' }}>Set menu + addons: {formatPrice(lineTotal)}</Text>
+          {!!item.comboRmks && <Text style={{ fontSize: 12, paddingTop: 8 }}>Combo note: {item.comboRmks}</Text>}
+          {!item.readOnly && <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => { const current = useCartStore.getState().cartItems.find(x => x.menuItemCode === item.itemCode); if (current) useSetMenuEditor.getState().open(current); }}><Text style={{ color: '#6B5038' }}>Edit plates / combos →</Text></TouchableOpacity>}
+        </View>}
+        {!item.setMenu && <Text style={rowStyles.unitPrice}>{formatPrice(item.unitPrice)} / item</Text>}
 
         {item.readOnly ? (
           <View style={rowStyles.readOnlyRow}>
@@ -574,7 +592,7 @@ const ReadyToEatScreen = () => {
         Math.max(0, existingBillQuantityByCode.get(item.menuItemCode) ?? 0),
       );
       const menuRecord = menuItemByCode.get(item.menuItemCode);
-      const unitPrice = resolveDisplayPrice(item.salesPrice, menuRecord);
+      const unitPrice = (item.openItm === 'Y' ? item.salesPrice : resolveDisplayPrice(item.salesPrice, menuRecord));
       const image = getCustomerCartProductImage(item.menuItemCode, menuRecord);
 
       // Render the previous bill quantity as an entirely separate, noninteractive
@@ -610,6 +628,10 @@ const ReadyToEatScreen = () => {
           qty: newQty,
           itemRemarks: newItemRemark,
           readOnly: false,
+          openItm: item.openItm, openItemDes: item.openItemDes,
+          comboRmks: item.comboRmks,
+          setMenu: item.setMenu,
+          comboSelections: item.comboSelections,
         });
       }
     });
@@ -699,7 +721,7 @@ const ReadyToEatScreen = () => {
         return {
           ...item,
           quantity,
-          salesPrice: resolveDisplayPrice(item.salesPrice, menuRecord),
+          salesPrice: (item.openItm === 'Y' ? item.salesPrice : resolveDisplayPrice(item.salesPrice, menuRecord)),
           itemRemarks: (item.itemRemarks ?? '').trim() === baselineRemark ? '' : (item.itemRemarks ?? '').trim(),
         };
       })
@@ -734,8 +756,12 @@ const ReadyToEatScreen = () => {
         lPax: Number(diningSession.localPax) || 0,
         fPax: Number(diningSession.foreignPax) || 0,
         existingInvoiceNo: existingInvoiceNo || null,
+        comboRequestId: useCartStore.getState().checkoutRequestId,
         forceNewInvoice: !existingInvoiceNo,
         items: itemsToConfirm.map((item) => ({
+          openItm: item.openItm, openItemDes: item.openItemDes,
+          menuItmDes: item.menuItmDes,
+          setMenu: item.setMenu, comboSelections: item.comboSelections, comboRmks: item.comboRmks,
           ItemCode: item.menuItemCode,
           itemCode: item.menuItemCode,
           QTY: item.quantity,
@@ -768,9 +794,9 @@ const ReadyToEatScreen = () => {
       // Turn this just-confirmed cart into the new immutable bill baseline.
       // Returning to Welcome then Menu Cato lets the customer add more items
       // to this same invoice without exposing the Billing screen.
-      const confirmedBillItems = realCartItems.map((item) => ({
+      const confirmedBillItems = result.data?.data?.billItems ?? realCartItems.map((item) => ({
         ...item,
-        salesPrice: resolveDisplayPrice(item.salesPrice, menuItemByCode.get(item.menuItemCode)),
+        salesPrice: (item.openItm === 'Y' ? item.salesPrice : resolveDisplayPrice(item.salesPrice, menuItemByCode.get(item.menuItemCode))),
       }));
       setCartItems(confirmedBillItems);
       saveCartItems(confirmedBillItems);

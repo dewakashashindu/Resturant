@@ -1,3 +1,5 @@
+import OpenItemEditor from '../components/OpenItemEditor';
+import SetMenuEditor from '../components/SetMenuEditor';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack, usePathname, useRootNavigationState, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -247,6 +249,8 @@ function AuthGate() {
           options={{ headerShown: false, ...((largeDisplayDevice ? {} : { orientation: 'default' }) as any) }}
         />
       </Stack>
+      <SetMenuEditor />
+      <OpenItemEditor />
       <OrientationGate />
       <NotificationPolling />
       <NotificationToastBubble />

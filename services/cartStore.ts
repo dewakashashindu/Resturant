@@ -1,8 +1,17 @@
+import { useOpenItemEditor, validateOpenDraft } from './openItemEditor';
+import useItemStore from './itemStore';
+import { ComboSelection, isMenuFlag, normalizeCombos } from './setMenu';
+import { useSetMenuEditor } from './setMenuEditor';
 import { create } from 'zustand';
 import { useOrderStore } from './orderStore';
 import { storage } from './storage';
 
 export type CartItem = {
+  openItm?: 'Y' | 'N';
+  openItemDes?: string;
+  comboRmks?: string;
+  setMenu?: boolean;
+  comboSelections?: ComboSelection[];
   itemRemarks: string;
   menuItemCode: string;
   menuItmDes: string;
@@ -61,7 +70,12 @@ export const normalizeCartItem = (item: CartItemInput): CartItem | null => {
 
   return {
     menuItemCode,
-    menuItmDes: toText(item.menuItmDes ?? item.MenuItmDes ?? item.ItemName ?? item.itemName ?? item.name ?? item.label ?? item.description ?? menuItemCode, menuItemCode),
+    openItm: item.openItm === 'Y' || item.OpenItm === 'Y' ? 'Y' : 'N',
+    openItemDes: toText(item.openItemDes ?? item.OpenItemDes),
+    comboRmks: toText(item.comboRmks),
+    setMenu: isMenuFlag(item.setMenu ?? item.SetMenu),
+    comboSelections: normalizeCombos(item.comboSelections, quantity),
+    menuItmDes: (item.openItm === 'Y' || item.OpenItm === 'Y') ? toText(item.openItemDes ?? item.OpenItemDes) : toText(item.menuItmDes ?? item.MenuItmDes ?? item.ItemName ?? item.itemName ?? item.name ?? item.label ?? item.description ?? menuItemCode, menuItemCode),
     salesPrice: toNumber(item.salesPrice ?? item.SalesPrice ?? item.price ?? item.unitPrice ?? 0, 0),
     quantity,
     itemRemarks: toText(item.itemRemarks ?? item.ItemRemarks ?? item.remarks ?? ''),
@@ -83,9 +97,12 @@ export const normalizeCartItems = (items: CartItemInput[]) => {
 
     const existingItem = merged.get(normalized.menuItemCode);
     if (existingItem) {
+      if ((existingItem.openItm === 'Y' || normalized.openItm === 'Y') && (existingItem.openItm !== normalized.openItm || existingItem.openItemDes !== normalized.openItemDes || existingItem.salesPrice !== normalized.salesPrice)) throw new Error('Only one open-item name/price variant per item code is supported.');
       merged.set(normalized.menuItemCode, {
         ...existingItem,
         quantity: existingItem.quantity + normalized.quantity,
+        setMenu: existingItem.setMenu || normalized.setMenu,
+        comboSelections: [...(existingItem.comboSelections ?? []), ...(normalized.comboSelections ?? []).map(x => ({ ...x, lineId: `${x.lineId}-offset-${existingItem.quantity}`, plateNumber: x.plateNumber + existingItem.quantity }))],
         menuItmDes: normalized.menuItmDes || existingItem.menuItmDes,
         salesPrice: normalized.salesPrice || existingItem.salesPrice,
         itemRemarks: normalized.itemRemarks || existingItem.itemRemarks,
@@ -100,6 +117,7 @@ export const normalizeCartItems = (items: CartItemInput[]) => {
 };
 
 type CartStore = {
+  checkoutRequestId: string;
   cartItems: CartItem[];
   isDirty: boolean;
   customerInfo: CustomerInfo | null; 
@@ -157,6 +175,7 @@ const writeHeldOrdersMap = (map: HeldOrdersMap) => {
 };
 
 export const useCartStore = create<CartStore>((set, get) => ({
+  checkoutRequestId: `combo-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   cartItems: [],
   isDirty: false,
   customerInfo: null,
@@ -166,6 +185,17 @@ export const useCartStore = create<CartStore>((set, get) => ({
   setOrderType: (type) => set({ orderType: type }),
 
   addToCart: (item) => {
+    const catalog = useItemStore.getState().items.find(x => String(x.MenuItemCode ?? x.MenuItmId ?? '').trim() === item.menuItemCode);
+    if (item.openItm === 'Y' || isMenuFlag(catalog?.AskForPrice)) {
+      const current = get().cartItems.find(x => x.menuItemCode === item.menuItemCode);
+      useOpenItemEditor.getState().open(current ?? { ...item, quantity: 1 });
+      return;
+    }
+    if (item.setMenu || isMenuFlag(catalog?.SetMenu)) {
+      const current = get().cartItems.find(x => x.menuItemCode === item.menuItemCode);
+      useSetMenuEditor.getState().open({ ...item, quantity: current?.quantity ?? 1 });
+      return;
+    }
     const normalizedItem = normalizeCartItem({ ...item, quantity: 1 });
     if (!normalizedItem) return;
 
@@ -208,8 +238,14 @@ export const useCartStore = create<CartStore>((set, get) => ({
       return;
     }
 
-    const normalizedItem = normalizeCartItem({ ...item, menuItemCode, quantity });
+    const previous = get().cartItems.find(x => x.menuItemCode === menuItemCode);
+    const normalizedItem = normalizeCartItem({ ...previous, ...item, menuItemCode, quantity });
     if (!normalizedItem) return;
+    if (normalizedItem.openItm === 'Y') {
+      const error = validateOpenDraft(normalizedItem.openItemDes ?? '', normalizedItem.salesPrice, normalizedItem.quantity);
+      if (error) throw new Error(error);
+      normalizedItem.menuItmDes = normalizedItem.openItemDes!;
+    }
 
     const nextItems = get().cartItems.some((cartItem) => cartItem.menuItemCode === menuItemCode)
       ? get().cartItems.map((cartItem) => (cartItem.menuItemCode === menuItemCode ? normalizedItem : cartItem))
@@ -222,13 +258,20 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   updateQuantity: (menuItemCode, delta) => {
+    const current = get().cartItems.find(x => x.menuItemCode === menuItemCode);
+    const catalog = useItemStore.getState().items.find(x => String(x.MenuItemCode ?? x.MenuItmId ?? '').trim() === menuItemCode);
+    if (current && (current.openItm === 'Y' || isMenuFlag(catalog?.AskForPrice)) && delta > 0) { useOpenItemEditor.getState().open(current); return; }
+    if (current && (current.setMenu || isMenuFlag(catalog?.SetMenu)) && (delta > 0 || (delta === -1 && current.quantity > 1 && current.comboSelections?.length))) {
+      useSetMenuEditor.getState().open(current);
+      return;
+    }
     set((state) => {
       const nextItems = state.cartItems
         .map((cartItem) => {
           if (cartItem.menuItemCode !== menuItemCode) return cartItem;
 
           const nextQuantity = Math.max(0, Math.floor(cartItem.quantity + delta));
-          return { ...cartItem, quantity: nextQuantity };
+          return { ...cartItem, quantity: nextQuantity, comboSelections: normalizeCombos(cartItem.comboSelections, nextQuantity) };
         })
         .filter((cartItem) => cartItem.quantity > 0);
 
@@ -343,3 +386,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
     return firstKey ? heldOrders[firstKey] : null;
   },
 }));
+// A retry of the same cart uses the same key; a cart edit starts a new request.
+useCartStore.subscribe((state, previous) => {
+  if (state.cartItems !== previous.cartItems) useCartStore.setState({ checkoutRequestId: `combo-${Date.now()}-${Math.random().toString(36).slice(2)}` });
+});

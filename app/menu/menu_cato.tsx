@@ -1,3 +1,5 @@
+import { isMenuFlag } from '../../services/setMenu';
+import SetMenuBadge from '../../components/SetMenuBadge';
 import { useRouter } from 'expo-router';
 import React, {
   useCallback,
@@ -16,6 +18,7 @@ import {
   ImageSourcePropType,
   Keyboard,
   Modal,
+  Platform,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -696,6 +699,7 @@ const ItemDetailModal = ({
           <Text style={s.closeTxt}>✕</Text>
         </TouchableOpacity>
         <ScrollView style={s.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" bounces={false}>
+          <SetMenuBadge itemCode={item.id} />
           <View style={s.nameRow}>
             <Text style={s.name}>{item.name}</Text>
             <View style={s.priceTag}>
@@ -750,7 +754,24 @@ const SearchOverlay = ({ visible, onClose, onHomePress, cart, onIncrement, onDec
   const [selectedItem,     setSelectedItem]     = useState<AnyMenuItem | null>(null);
   const [itemModalVisible, setItemModalVisible] = useState(false);
 
-  const openItemModal  = useCallback((it: AnyMenuItem) => { setSelectedItem(it); setItemModalVisible(true); }, []);
+  const pendingOpen = useRef<(() => void) | null>(null);
+  const finishDismiss = useCallback(() => { const action = pendingOpen.current; pendingOpen.current = null; action?.(); }, []);
+  const queueOpen = useCallback((action: () => void) => { pendingOpen.current = action; Keyboard.dismiss(); onClose(); }, [onClose]);
+  useEffect(() => {
+    if (visible || Platform.OS === 'ios') return;
+    const frame = requestAnimationFrame(finishDismiss);
+    return () => cancelAnimationFrame(frame);
+  }, [visible, finishDismiss]);
+  const incrementFromSearch = useCallback((code: string) => {
+    const raw = useItemStore.getState().items.find(x => String(x.MenuItemCode ?? '').trim() === code);
+    if (isMenuFlag(raw?.AskForPrice)) queueOpen(() => onIncrement(code));
+    else onIncrement(code);
+  }, [onIncrement, queueOpen]);
+  const openItemModal  = useCallback((it: AnyMenuItem) => {
+    const raw = useItemStore.getState().items.find(x => String(x.MenuItemCode ?? '').trim() === it.id);
+    if (isMenuFlag(raw?.AskForPrice)) { queueOpen(() => useCartStore.getState().addToCart({ menuItemCode: it.id, menuItmDes: it.name, salesPrice: Number(raw?.SalesPrice) || 0, itemRemarks: '' })); return; }
+    setSelectedItem(it); setItemModalVisible(true);
+  }, [queueOpen]);
   const closeItemModal = useCallback(() => setItemModalVisible(false), []);
 
   const results = useMemo<SearchableItem[]>(() => {
@@ -786,6 +807,7 @@ const SearchOverlay = ({ visible, onClose, onHomePress, cart, onIncrement, onDec
     <TouchableOpacity style={searchStyles.resultCard} activeOpacity={0.82} onPress={() => openItemModal(item)}>
       <Image source={item.imageUrl ? { uri: item.imageUrl } : item.image} style={searchStyles.resultImage} resizeMode="cover" />
       <View style={searchStyles.resultInfo}>
+        <SetMenuBadge itemCode={item.id} />
         <Text style={searchStyles.resultName}>{item.name}</Text>
         <Text style={searchStyles.resultMeta}>{item.category} · {item.subCategory}</Text>
         <Text style={searchStyles.resultPrice}>{item.price}</Text>
@@ -793,12 +815,12 @@ const SearchOverlay = ({ visible, onClose, onHomePress, cart, onIncrement, onDec
       <TouchableOpacity activeOpacity={1} onPress={e => e.stopPropagation()}>
         <AddQtyButton
           itemId={item.id} qty={cart[item.id] ?? 0}
-          onIncrement={onIncrement} onDecrement={onDecrement}
+          onIncrement={incrementFromSearch} onDecrement={onDecrement}
           fontSize={8} paddingH={12} paddingV={5}
         />
       </TouchableOpacity>
     </TouchableOpacity>
-  ), [cart, onIncrement, onDecrement, openItemModal]);
+  ), [cart, incrementFromSearch, onDecrement, openItemModal]);
 
   const keyExtractor = useCallback((item: SearchableItem, index: number) => `${item.id}-${index}`, []);
   const bottomPad    = m.fabSize + m.bottomBarBottom + insets.bottom + 24;
@@ -806,7 +828,7 @@ const SearchOverlay = ({ visible, onClose, onHomePress, cart, onIncrement, onDec
 
   return (
     <>
-      <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={handleClose}>
+      <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={handleClose} onDismiss={finishDismiss}>
         <Animated.View style={[searchStyles.overlay, { opacity: fadeAnim }]}>
           <TouchableWithoutFeedback onPress={handleClose}>
             <View style={StyleSheet.absoluteFill} />
@@ -1369,6 +1391,7 @@ const MenuItemCard = ({
         <Image source={imageSource} style={styles.image} resizeMode="cover" />
       </View>
       <View style={styles.card}>
+        <SetMenuBadge itemCode={item.id} />
         <Text style={styles.name}>{item.name}</Text>
         <Text style={styles.price}>{item.price}</Text>
         <View style={styles.addRow}>
@@ -1435,7 +1458,11 @@ const SubItemsScreen = ({
   const [selectedItem,     setSelectedItem]     = useState<AnyMenuItem | null>(null);
   const [itemModalVisible, setItemModalVisible] = useState(false);
 
-  const openItemModal  = useCallback((it: AnyMenuItem) => { setSelectedItem(it); setItemModalVisible(true); }, []);
+  const openItemModal  = useCallback((it: AnyMenuItem) => {
+    const raw = useItemStore.getState().items.find(x => String(x.MenuItemCode ?? '').trim() === it.id);
+    if (isMenuFlag(raw?.AskForPrice)) { useCartStore.getState().addToCart({ menuItemCode: it.id, menuItmDes: it.name, salesPrice: Number(raw?.SalesPrice) || 0, itemRemarks: '' }); return; }
+    setSelectedItem(it); setItemModalVisible(true);
+  }, []);
   const closeItemModal = useCallback(() => setItemModalVisible(false), []);
 
   const bottomPad   = m.fabSize + m.bottomBarBottom + insets.bottom + 24;
@@ -1533,7 +1560,11 @@ const DetailScreen = ({
   const [selectedItem,     setSelectedItem]     = useState<AnyMenuItem | null>(null);
   const [itemModalVisible, setItemModalVisible] = useState(false);
 
-  const openItemModal  = useCallback((it: AnyMenuItem) => { setSelectedItem(it); setItemModalVisible(true); }, []);
+  const openItemModal  = useCallback((it: AnyMenuItem) => {
+    const raw = useItemStore.getState().items.find(x => String(x.MenuItemCode ?? '').trim() === it.id);
+    if (isMenuFlag(raw?.AskForPrice)) { useCartStore.getState().addToCart({ menuItemCode: it.id, menuItmDes: it.name, salesPrice: Number(raw?.SalesPrice) || 0, itemRemarks: '' }); return; }
+    setSelectedItem(it); setItemModalVisible(true);
+  }, []);
   const closeItemModal = useCallback(() => setItemModalVisible(false), []);
 
   const bottomPad   = m.fabSize + m.bottomBarBottom + insets.bottom + 24;

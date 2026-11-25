@@ -1,3 +1,6 @@
+import { useOpenItemEditor } from '../../services/openItemEditor';
+import { comboTotal } from '../../services/setMenu';
+import { useSetMenuEditor } from '../../services/setMenuEditor';
 import { OperationalColors } from '../../constants/operationalTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -402,6 +405,7 @@ export default function CartScreen() {
 
     if (currentItem) {
       useCartStore.getState().upsertCartItem({
+        ...currentItem,
         menuItemCode: currentItem.menuItemCode,
         menuItmDes: currentItem.menuItmDes,
         salesPrice: currentItem.salesPrice,
@@ -422,7 +426,7 @@ export default function CartScreen() {
   };
 
   const total = displayCartItems.reduce(
-    (sum, item) => sum + item.salesPrice * item.quantity,
+    (sum, item) => sum + item.salesPrice * item.quantity + comboTotal(item.comboSelections),
     0,
   );
 
@@ -547,8 +551,12 @@ export default function CartScreen() {
       existingInvoiceNo: isFromBilling ? currentInvoiceNo : null,
       // Tell the server this is a brand-new order — do NOT reuse any old open
       // invoice for this table (prevents stale-bill append after app restart).
+      comboRequestId: useCartStore.getState().checkoutRequestId,
       forceNewInvoice: !isFromBilling,
       items: consolidatedItems.map((i: any) => ({
+        openItm: i.openItm, openItemDes: i.openItemDes,
+        menuItmDes: i.menuItmDes,
+        setMenu: i.setMenu, comboSelections: i.comboSelections, comboRmks: i.comboRmks,
         ItemCode: i.menuItemCode,
         itemCode: i.menuItemCode,
         QTY: i.quantity,
@@ -573,6 +581,7 @@ export default function CartScreen() {
     setConfirming(true);
 
     try {
+      let confirmedServerItems: any[] | null = null;
       let generatedTableNo = lastConfirmedOrder?.tableNo;
       let finalInvoiceNo = currentInvoiceNo;
 
@@ -587,6 +596,7 @@ export default function CartScreen() {
         const res = await apiClient.confirmCart(payload as any);
 
         if (res.ok || (res.data && res.data.ok)) {
+          if (Array.isArray(res.data?.data?.billItems)) confirmedServerItems = res.data.data.billItems;
           generatedTableNo =
             res.data?.data?.tableNo ||
             res.data?.data?.TableNo ||
@@ -624,7 +634,7 @@ export default function CartScreen() {
         (useOrderStore.getState() as any).setLastConfirmedOrder({
           ...payload,
           tableNo: generatedTableNo ?? '',
-          items: currentNewItems,
+          items: confirmedServerItems ?? currentNewItems,
           createdAt: lastConfirmedOrder?.createdAt ?? new Date().toISOString(),
           invoiceNo: finalInvoiceNo,
         });
@@ -687,7 +697,7 @@ export default function CartScreen() {
     item: CartDisplayItem;
     itemKey: string;
   }) => {
-    const itemTotal = item.salesPrice * item.quantity;
+    const itemTotal = item.salesPrice * item.quantity + comboTotal(item.comboSelections);
     const remarkText = (
       item.itemRemarks ||
       remarksByCode[item.menuItemCode] ||
@@ -752,9 +762,18 @@ export default function CartScreen() {
           ]}
         >
           Lkr {item.salesPrice.toFixed(2)} × {item.quantity} = Lkr{' '}
-          {itemTotal.toFixed(2)}
+          {(item.salesPrice * item.quantity).toFixed(2)}
         </Text>
 
+        {item.openItm === 'Y' && <View style={{ paddingVertical: 8 }}><Text style={{ color: '#6B5038', fontWeight: '700' }}>OPEN ITEM</Text>{!isReadOnly && <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => useOpenItemEditor.getState().open(item)}><Text>Edit name / price / remarks →</Text></TouchableOpacity>}</View>}
+        {item.setMenu && <View style={{ paddingVertical: 10 }}>
+          <Text style={{ color: '#6B5038', fontWeight: '700' }}>SET MENU · {item.quantity} plates</Text>
+          {(item.comboSelections ?? []).map(c => <Text key={c.lineId} style={{ paddingTop: 7 }}>Plate {c.plateNumber} · {c.description} × 1 · LKR {c.salesPrice.toFixed(2)}</Text>)}
+          <Text style={{ fontSize: 12, paddingTop: 10 }}>Addons total: LKR {comboTotal(item.comboSelections).toFixed(2)}</Text>
+          <Text style={{ fontSize: 12, paddingTop: 5, fontWeight: '700' }}>Set menu + addons: LKR {itemTotal.toFixed(2)}</Text>
+          {!!item.comboRmks && <Text style={{ fontSize: 12, paddingTop: 8 }}>Combo note: {item.comboRmks}</Text>}
+          {!isReadOnly && <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => useSetMenuEditor.getState().open(item)}><Text style={{ color: '#6B5038' }}>Edit plates / combos →</Text></TouchableOpacity>}
+        </View>}
         {!!remarkText && (
           <TouchableOpacity
             style={styles.itemRemarkBlock}

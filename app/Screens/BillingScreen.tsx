@@ -432,6 +432,8 @@ export default function BillingScreen() {
         createdAt: data.createdAt || new Date().toISOString(),
         items: freshItems.map((item: any) => ({
           menuItemCode: item.menuItemCode || item.ItemCode || item.itemCode,
+          openItm: item.openItm === 'Y' ? 'Y' : 'N',
+          openItemDes: item.openItemDes ?? '',
           menuItmDes: item.menuItmDes || item.ItemDescription || '',
           salesPrice: Number(item.salesPrice ?? item.SalesPrice ?? 0),
           quantity: Number(item.quantity ?? item.QTY ?? 0),

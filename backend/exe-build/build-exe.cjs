@@ -79,6 +79,9 @@ async function main() {
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'micro-e-chef-exe-'));
   try {
     fs.copyFileSync(path.join(backendDir, 'server.js'), path.join(stage, 'server.js'));
+    fs.copyFileSync(path.join(backendDir, 'comboOrders.js'), path.join(stage, 'comboOrders.js'));
+    fs.copyFileSync(path.join(backendDir, 'openItems.js'), path.join(stage, 'openItems.js'));
+    fs.copyFileSync(path.join(backendDir, 'publicErrors.js'), path.join(stage, 'publicErrors.js'));
     fs.mkdirSync(path.join(stage, 'routes'));
     fs.copyFileSync(path.join(backendDir, 'routes', 'aiReport.js'), path.join(stage, 'routes', 'aiReport.js'));
     for (const file of ['package.json', 'package-lock.json', 'prepare-packaging.cjs']) {

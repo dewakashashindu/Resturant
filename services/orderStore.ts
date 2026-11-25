@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 
 export type ConfirmedOrderItem = {
+  openItm?: 'Y' | 'N';
+  openItemDes?: string;
   menuItemCode: string;
   quantity: number;
   itemRemarks?: string;

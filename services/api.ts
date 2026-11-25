@@ -428,6 +428,12 @@ const normalizeConfirmCartPayload = (payload: ConfirmCartPayloadInput): any => {
   
   const items = Array.isArray(payload.items)
     ? payload.items.map((item) => ({
+        openItm: (item as any).openItm === 'Y' ? 'Y' : 'N',
+        openItemDes: (item as any).openItemDes ?? '',
+        menuItmDes: (item as any).menuItmDes ?? '',
+        setMenu: (item as any).setMenu === true,
+        comboSelections: (item as any).comboSelections ?? [],
+        comboRmks: (item as any).comboRmks ?? '',
         itemCode: toString((item as any).ItemCode ?? (item as any).menuItemCode ?? (item as any).itemCode, '').trim(),
         quantity: toNumber((item as any).QTY ?? (item as any).quantity ?? 0, 0),
         itemRemarks: toString((item as any).ItemRemarks ?? (item as any).itemRemarks, ''),
@@ -461,6 +467,7 @@ const normalizeConfirmCartPayload = (payload: ConfirmCartPayloadInput): any => {
   ).trim() || null;
 
   return {
+    comboRequestId: (payload as any).comboRequestId,
     items,
     tableNo: toString((payload as any).TabelNo ?? (payload as any).tableNo ?? '', '').trim(),
     orderType: rawOrderType,
@@ -1376,6 +1383,14 @@ export const apiClient = {
 
     return response;
   },
+
+getComboItems: async (): Promise<Record<string, any>[]> => {
+  const response = await requestJson(`${getDynamicApiBaseUrl()}/api/menu/combo-items`, {
+    headers: await buildAuthHeaders(),
+  });
+  if (!response.ok) throw new Error(response.error || 'Unable to load combo items');
+  return Array.isArray(response.data?.items) ? response.data.items : [];
+},
 
 confirmCart: async (payload: ConfirmCartPayloadInput) => {
  

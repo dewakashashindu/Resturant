@@ -1,3 +1,7 @@
+import { useOpenItemEditor } from '../../services/openItemEditor';
+import SetMenuBadge from '../../components/SetMenuBadge';
+import { isMenuFlag } from '../../services/setMenu';
+import { useSetMenuEditor } from '../../services/setMenuEditor';
 import { OperationalColors } from '../../constants/operationalTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -550,6 +554,7 @@ const ItemCard = ({
             )}
           </View>
         ) : null}
+        <SetMenuBadge itemCode={itemCode} />
         <Text
           style={[cs.itemLabel, { fontSize: labelFs, lineHeight: Math.round(labelFs * 1.3), marginTop: cardPad }]}
           numberOfLines={3}
@@ -1045,6 +1050,15 @@ export default function ItemSelection() {
   }) => {
     const normalizedKey    = normalizeMenuItemCode(item.key);
     const existingCartItem = getStoredCartItem(normalizedKey);
+    const catalog = cachedItems.find(x => getMenuItemCode(x) === normalizedKey);
+    if (isMenuFlag(catalog?.AskForPrice)) {
+      useOpenItemEditor.getState().open(existingCartItem ?? { menuItemCode: normalizedKey, menuItmDes: item.label, salesPrice: Number(item.price) || 0, quantity: 1, itemRemarks: '' });
+      return;
+    }
+    if (isMenuFlag(catalog?.SetMenu)) {
+      useSetMenuEditor.getState().open({ menuItemCode: normalizedKey, menuItmDes: item.label, salesPrice: Number(item.price) || 0, quantity: existingCartItem?.quantity ?? 1, itemRemarks: existingCartItem?.itemRemarks ?? '' });
+      return;
+    }
     if (!existingCartItem) {
       upsertCartItem({
         menuItemCode: normalizedKey,

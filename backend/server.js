@@ -1,3 +1,6 @@
+const publicErrors = require('./publicErrors');
+const openItems = require('./openItems');
+const comboOrders = require('./comboOrders');
 const express = require('express');
 const cors = require('cors');
 const sql = require('mssql');
@@ -25,10 +28,10 @@ if (!fs.existsSync(dllPath)) {
 }
 
 
-const loadConfigFromDLL = edge.func({ 
-    assemblyFile: dllPath, 
-    typeName: 'Startup', 
-    methodName: 'LoadConfig' 
+const loadConfigFromDLL = edge.func({
+    assemblyFile: dllPath,
+    typeName: 'Startup',
+    methodName: 'LoadConfig'
 });
 
 
@@ -43,6 +46,7 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.use('/api', publicErrors.middleware);
 
 app.get('/test', (_req, res) => {
   res.json({
@@ -566,7 +570,7 @@ const getAssignedFloorsForUser = async (pool, userId) => {
   }
 };
 
-// Auth: Login 
+// Auth: Login
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { username, password } = req.body;
@@ -588,11 +592,11 @@ app.post('/api/auth/login', async (req, res) => {
     const user = result.recordset[0];
     if (!user) return res.status(401).json({ message: 'Invalid credentials' });
 
-  
+
     const passwordMatch = await bcrypt.compare(password, user.Password);
     if (!passwordMatch) return res.status(401).json({ message: 'Invalid credentials' });
 
-  
+
     // ── Load floor access so the app can filter floors/tables to only what
     //    this user was assigned in the Manage Access screen. Without this,
     //    authStore.user.assignedFloors stays empty and the floor/table list
@@ -830,8 +834,8 @@ app.post('/api/auth/signup', async (req, res) => {
           .input('username', sql.VarChar, username)
           .input('password', sql.VarChar, hashedPassword)
           .query(`
-            UPDATE Tbl_UserDetails 
-            SET LoginName = @username, Password = @password 
+            UPDATE Tbl_UserDetails
+            SET LoginName = @username, Password = @password
             WHERE ContNo = @phoneNumber
           `);
 
@@ -850,7 +854,7 @@ app.post('/api/auth/signup', async (req, res) => {
 
       const maxIdResult = await new sql.Request(transaction)
         .query(`
-          SELECT ISNULL(MAX(CAST(SUBSTRING(UserId, 2, LEN(UserId)) AS INT)), 0) + 1 AS NextId 
+          SELECT ISNULL(MAX(CAST(SUBSTRING(UserId, 2, LEN(UserId)) AS INT)), 0) + 1 AS NextId
           FROM Tbl_UserDetails
           WHERE UserId LIKE 'U[0-9]%'
             AND ISNUMERIC(SUBSTRING(UserId, 2, LEN(UserId))) = 1
@@ -903,7 +907,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     if (usernameErr) return res.status(400).json({ message: usernameErr });
 
     const pool = await poolPromise;
-   
+
     const result = await pool.request()
       .input('username', sql.VarChar, username)
       .query('SELECT LoginName, ContNo FROM Tbl_UserDetails WHERE LoginName = @username');
@@ -911,9 +915,9 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     const user = result.recordset[0];
     if (!user) return res.status(404).json({ message: 'User not found.' });
 
-    return res.json({ 
-      message: 'Verification code sent', 
-      phoneNumber: user.ContNo 
+    return res.json({
+      message: 'Verification code sent',
+      phoneNumber: user.ContNo
     });
   } catch (error) {
     console.error("[Backend Forgot Password Error]:", error);
@@ -934,7 +938,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
 
     const pool = await poolPromise;
     const hashedPassword = await bcrypt.hash(newPassword, 10);
-    
+
     const result = await pool.request()
       .input('username', sql.VarChar, username)
       .input('password', sql.VarChar, hashedPassword)
@@ -963,7 +967,7 @@ app.post('/api/auth/change-password', async (req, res) => {
     if (passwordErr) return res.status(400).json({ message: passwordErr });
 
     const pool = await poolPromise;
-    
+
     const result = await pool.request()
       .input('username', sql.VarChar, username)
       .query('SELECT LoginName, Password FROM Tbl_UserDetails WHERE LoginName = @username');
@@ -975,7 +979,7 @@ app.post('/api/auth/change-password', async (req, res) => {
     if (!passwordMatch) return res.status(401).json({ message: 'Current password is incorrect.' });
 
     const hashedPassword = await bcrypt.hash(newPassword, 10);
-    
+
     const updateResult = await pool.request()
       .input('username', sql.VarChar, username)
       .input('password', sql.VarChar, hashedPassword)
@@ -992,7 +996,7 @@ app.post('/api/auth/change-password', async (req, res) => {
   }
 });
 
-// Table routes 
+// Table routes
 app.get('/api/floors', async (req, res) => {
   try {
     const pool = await poolPromise;
@@ -1080,22 +1084,22 @@ app.get('/api/void-remarks', async (_req, res) => {
   }
 });
 
-// Menu/Category routes 
+// Menu/Category routes
 app.get('/api/menu/categories', async (req, res) => {
   try {
     const pool = await poolPromise;
     const result = await pool.request()
       .query(`
-        SELECT DISTINCT 
+        SELECT DISTINCT
           Level1 AS Level,
           L1Des AS LDes,
           'C' AS Type,
           '0' AS SalesPrice,
           L1LitingOrder
-        FROM Vw_MenuAssignment 
-        WHERE DisplayInFront = '1' 
-          AND MenuAssiEnable = '1' 
-          AND MenuItemEnable = '1' 
+        FROM Vw_MenuAssignment
+        WHERE DisplayInFront = '1'
+          AND MenuAssiEnable = '1'
+          AND MenuItemEnable = '1'
         ORDER BY L1LitingOrder
       `);
 
@@ -1105,7 +1109,7 @@ app.get('/api/menu/categories', async (req, res) => {
       type: row.Type,
       price: parseFloat(row.SalesPrice),
       listingOrder: row.L1LitingOrder,
-      color: '#E3F2FD' 
+      color: '#E3F2FD'
     }));
 
     return res.json({ categories: formattedCategories });
@@ -1242,61 +1246,61 @@ app.get('/api/remarks/order-descriptions', async (_req, res) => {
 const buildMenuLevelQuery = (intLevel) => {
   if (intLevel === 1) {
     return `
-        Select distinct(Level2) As Level, L2Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
-        And  Level1= @level1 AND Level2 <>'' 
-        UNION 
-        Select MenuItemCode,MenuItmDes,'I' As Type,SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
-        And  Level1= @level1 AND Level2 ='' 
+        Select distinct(Level2) As Level, L2Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
+        And  Level1= @level1 AND Level2 <>''
+        UNION
+        Select MenuItemCode,MenuItmDes,'I' As Type,SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
+        And  Level1= @level1 AND Level2 =''
     `;
   }
   if (intLevel === 2) {
     return `
-        Select distinct(Level3) As Level, L3Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
+        Select distinct(Level3) As Level, L3Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
         And  Level1= @level1 And  Level2= @level2 AND Level3 <>''
-        UNION 
-        Select MenuItemCode,MenuItmDes,'I' As Type,SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
+        UNION
+        Select MenuItemCode,MenuItmDes,'I' As Type,SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
         And  Level1= @level1 And  Level2= @level2 AND Level3 =''
     `;
   }
   if (intLevel === 3) {
     return `
-        Select distinct(Level4) As Level, L4Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
-        And  Level1= @level1 And  Level2= @level2 And Level3= @level3 AND Level4 <>'' 
-        UNION 
-        Select MenuItemCode,MenuItmDes,'I' As Type,SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
-        And  Level1= @level1 And  Level2= @level2 And Level3= @level3 AND Level4 ='' 
+        Select distinct(Level4) As Level, L4Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
+        And  Level1= @level1 And  Level2= @level2 And Level3= @level3 AND Level4 <>''
+        UNION
+        Select MenuItemCode,MenuItmDes,'I' As Type,SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
+        And  Level1= @level1 And  Level2= @level2 And Level3= @level3 AND Level4 =''
     `;
   }
   if (intLevel === 4) {
     return `
-        Select distinct(Level5) As Level, L5Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
+        Select distinct(Level5) As Level, L5Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
         And  Level1= @level1 And  Level2= @level2 And Level3= @level3 And Level4= @level4 AND Level5 <>''
-        UNION 
-        Select MenuItemCode,MenuItmDes,'I' As Type,SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
+        UNION
+        Select MenuItemCode,MenuItmDes,'I' As Type,SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
         And  Level1= @level1 And  Level2= @level2 And Level3= @level3 And Level4= @level4 AND Level5 =''
     `;
   }
   if (intLevel === 5) {
     return `
-        Select distinct(Level6) As Level, L6Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
-        And  Level1= @level1 And  Level2= @level2 And Level3= @level3 And Level4= @level4 And Level5= @level5 AND Level6 <>'' 
-        UNION 
-        Select MenuItemCode,MenuItmDes,'I' As Type, SalesPrice  from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
-        And  Level1= @level1 And  Level2= @level2 And Level3= @level3 And Level4= @level4 And Level5= @level5 AND Level6 ='' 
+        Select distinct(Level6) As Level, L6Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
+        And  Level1= @level1 And  Level2= @level2 And Level3= @level3 And Level4= @level4 And Level5= @level5 AND Level6 <>''
+        UNION
+        Select MenuItemCode,MenuItmDes,'I' As Type, SalesPrice  from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
+        And  Level1= @level1 And  Level2= @level2 And Level3= @level3 And Level4= @level4 And Level5= @level5 AND Level6 =''
     `;
   }
   if (intLevel === 6) {
     return `
-        Select distinct(Level7) As Level, L7Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
+        Select distinct(Level7) As Level, L7Des as LDes,'C' As Type,'0' As SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
         And  Level1= @level1 And  Level2= @level2 And Level3= @level3 And Level4= @level4 And Level5= @level5 And Level6= @level6 AND Level7 <>''
-        UNION 
-        Select MenuItemCode,MenuItmDes,'I' As Type, SalesPrice  from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
+        UNION
+        Select MenuItemCode,MenuItmDes,'I' As Type, SalesPrice  from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
         And  Level1= @level1 And  Level2= @level2 And Level3= @level3 And Level4= @level4 And Level5= @level5 And Level6= @level6 AND Level7 =''
     `;
   }
   if (intLevel === 7) {
     return `
-        Select MenuItemCode As Level ,MenuItmDes as LDes,'I' As Type,SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1' 
+        Select MenuItemCode As Level ,MenuItmDes as LDes,'I' As Type,SalesPrice from Vw_MenuAssignment  Where DisplayInFront = '1' And MenuAssiEnable='1' And MenuItemEnable = '1'
         And  Level1= @level1 And  Level2= @level2 And  Level3= @level3 And  Level4= @level4 And  Level5= @level5 And  Level6= @level6 And  Level7= @level7  order by LISTINGORDER
     `;
   }
@@ -1572,6 +1576,26 @@ const itemPicToDataUri = (raw) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Combo candidates need not be visible as standalone front-menu items.
+app.get('/api/menu/combo-items', async (_req, res) => {
+  try {
+    const pool = await poolPromise;
+    const result = await pool.request().query(`
+      SELECT DISTINCT a.MenuItemCode, a.MenuItmDes, a.SalesPrice,
+        CAST(1 AS bit) AS ComboItems, CAST(1 AS bit) AS ItemAvailable
+      FROM dbo.Tbl_MenuItems m WITH (NOLOCK)
+      INNER JOIN dbo.Vw_MenuAssignment a WITH (NOLOCK) ON a.MenuItemCode = m.MenuItmId
+      WHERE m.ComboItem = 1 AND ISNULL(m.AskForPrice, 0) = 0 AND ISNULL(m.ItemNotAvailable, 0) = 0
+        AND a.MenuAssiEnable = '1' AND a.MenuItemEnable = '1'
+      ORDER BY a.MenuItmDes
+    `);
+    return res.json({ items: result.recordset ?? [] });
+  } catch (error) {
+    console.error('[ComboItems]', error);
+    return res.status(500).json({ message: 'Unable to load combo items' });
+  }
+});
+
 app.get('/api/menu/items', async (req, res) => {
   try {
     // ItemPicMob values are BLOBs. Query the small menu page first and fetch
@@ -1600,6 +1624,9 @@ app.get('/api/menu/items', async (req, res) => {
         a.MenuItemEnable,
         a.LISTINGORDER,
         m.DisplayItemDes,
+        m.AskForPrice,
+        m.SetMenu,
+        m.ComboItem AS ComboItems,
         CAST(CASE WHEN ISNULL(m.ItemNotAvailable, 0) = 1 THEN 0 ELSE 1 END AS bit) AS ItemAvailable,
         m.ItemNotAvailable
       FROM Vw_MenuAssignment a WITH (NOLOCK)
@@ -3521,6 +3548,7 @@ const getSqlErrorNumber = (error) => {
 };
 
 const sendSqlError = (res, error, fallbackMessage, validationStatus = 400) => {
+  console.error('[Order operation failed]', error);
   const number = getSqlErrorNumber(error);
   const message = error?.message || fallbackMessage;
   if (number === 50017 || number === 50018 || number === 50019 || number === 50010 || number === 50011 || number === 50012 || number === 50013 || number === 50014 || number === 50015 || number === 50016) {
@@ -3572,7 +3600,31 @@ const confirmCartHandler = async (req, res) => {
   try {
     const pool = await poolPromise;
     const body = Array.isArray(req.body) ? { items: req.body } : (req.body || {});
-    const items = Array.isArray(body.items) ? body.items : [];
+    const inputItems = Array.isArray(body.items) ? body.items : [];
+    let comboOrder;
+    try { comboOrder = comboOrders.prepareComboOrder(inputItems); }
+    catch (error) { return res.status(400).json({ ok: false, message: error.message }); }
+    const items = comboOrder.flat;
+    let hasOpenItems;
+    try { hasOpenItems = await openItems.validate(pool,sql,inputItems); }
+    catch(error) { return res.status(400).json({ok:false,message:error.message}); }
+    if(hasOpenItems) {
+      if(body.existingInvoiceNo||body.invoiceNo||body.InvoiceNo) return res.status(409).json({ok:false,message:'Open items currently require a new order. Existing-bill customisation needs a main-table schema upgrade.'});
+      const schema=await pool.request().query("SELECT COL_LENGTH('dbo.Tbl_HoldUpsCloudTemp','OpenItm') AS O,COL_LENGTH('dbo.Tbl_HoldUpsCloudTemp','OpenItemDes') AS D");
+      if(!schema.recordset?.[0]?.O||!schema.recordset?.[0]?.D)return res.status(409).json({ok:false,message:'Run backend/migrations/20261117_open_items.sql first.'});
+    }
+
+    const comboCodes = new Set(comboOrder.groups.flatMap(g => g.rows.map(x => x.menuItemCode)));
+    if (comboOrder.groups.length) {
+      // The legacy add-more/billing APIs operate on item-code aggregates. Do not let
+      // them overwrite a confirmed combo invoice until their POS contract is upgraded.
+      if (body.existingInvoiceNo || body.invoiceNo || body.InvoiceNo) return res.status(409).json({ ok: false, message: 'Combo groups currently require a new order; add-more to an existing bill is not supported yet.' });
+      const schema = await pool.request().query(`SELECT COL_LENGTH('dbo.Tbl_HoldUpsCloudTemp','ComboProNo') AS C, COL_LENGTH('dbo.Tbl_HoldUpsCloudTemp','PlateNo') AS P, COL_LENGTH('dbo.Tbl_HoldUpsCloudTemp','ComboRmks') AS R`);
+      const ready = schema.recordset?.[0];
+      if (!ready?.C || !ready?.P || !ready?.R) return res.status(409).json({ ok: false, message: 'Run backend/migrations/20261117_combo_groups.sql before confirming combos.' });
+      const ordinaryCodes = inputItems.filter(x => !x.setMenu && !(x.comboSelections?.length)).map(x => String(x.menuItemCode ?? x.ItemCode ?? x.itemCode ?? '').trim());
+      if (ordinaryCodes.some(code => comboCodes.has(code))) return res.status(400).json({ ok:false, message:'An item cannot be both a standalone row and a combo component in the same order yet.' });
+    }
 
     if (items.length === 0) {
       return res.status(400).json({ ok: false, message: 'No items to confirm' });
@@ -3609,6 +3661,9 @@ const confirmCartHandler = async (req, res) => {
     }
 
     let invoiceNo = pickString(body.existingInvoiceNo ?? body.invoiceNo ?? body.InvoiceNo, 50);
+    if(invoiceNo && await openItems.hasOpenRows(pool,sql,invoiceNo))return res.status(409).json({ok:false,message:'Legacy editing of open-item invoices is disabled to preserve custom names/prices.'});
+    if (invoiceNo && await comboOrders.hasGroups(pool,sql,invoiceNo)) return res.status(409).json({ ok:false, message:'This invoice contains confirmed combo groups. Legacy add-more/edit is disabled to preserve plate details.' });
+
 
     // forceNewInvoice: true means the frontend explicitly wants a brand-new
     // invoice (e.g. first order after app restart, table cleared). Honour it
@@ -3623,7 +3678,7 @@ const confirmCartHandler = async (req, res) => {
       const serialResult = await pool.request().query("SELECT SeriNo FROM Tbl_Serials WHERE SeriCode = 'TA'");
       if (serialResult.recordset.length > 0) {
         const currentSerial = parseInt(serialResult.recordset[0].SeriNo);
-        tableNo = `TA-${currentSerial}`; 
+        tableNo = `TA-${currentSerial}`;
         await pool.request().query(`UPDATE Tbl_Serials SET SeriNo = ${currentSerial + 1} WHERE SeriCode = 'TA'`);
       }
     }
@@ -3632,24 +3687,28 @@ const confirmCartHandler = async (req, res) => {
       return res.status(400).json({ ok: false, message: 'TableNo is required' });
     }
 
-    
+
     const normalizedItemsMap = new Map();
     for (const rawItem of items) {
       const itemCode = pickString(rawItem.menuItemCode ?? rawItem.ItemCode ?? rawItem.itemCode, 50);
       const qty = pickNumber(rawItem.quantity ?? rawItem.QTY ?? 0, 0);
       const salesPrice = pickNumber(rawItem.salesPrice ?? rawItem.SalesPrice ?? rawItem.price ?? 0, 0);
       const itemRemarks = pickString(rawItem.itemRemarks ?? rawItem.ItemRemarks ?? '', 500);
+      const openItm=rawItem.openItm==='Y'?'Y':'N';
+      const openItemDes=openItm==='Y'?String(rawItem.openItemDes??'').trim():'';
 
       if (!itemCode) return res.status(400).json({ ok: false, message: 'ItemCode is required' });
       if (qty <= 0) return res.status(400).json({ ok: false, message: 'Quantity must be > 0' });
 
       const current = normalizedItemsMap.get(itemCode);
       if (current) {
+        if((openItm==='Y'||current.OpenItm==='Y') && (current.OpenItm!==openItm||current.OpenItemDes!==openItemDes||current.SalesPrice!==salesPrice))return res.status(400).json({ok:false,message:'Only one name/price variant per open-item code is supported.'});
+        if (comboOrder.groups.length && Math.abs(current.SalesPrice - salesPrice) > 0.005) return res.status(400).json({ ok:false, message:'Conflicting prices for the same item code' });
         current.QTY += qty;
         current.SalesPrice = salesPrice;
         current.ItemRemarks = itemRemarks;
       } else {
-        normalizedItemsMap.set(itemCode, { ItemCode: itemCode, QTY: qty, SalesPrice: salesPrice, ItemRemarks: itemRemarks });
+        normalizedItemsMap.set(itemCode, { ItemCode: itemCode, QTY: qty, SalesPrice: salesPrice, ItemRemarks: itemRemarks, OpenItm:openItm, OpenItemDes:openItemDes });
       }
     }
 
@@ -3658,6 +3717,11 @@ const confirmCartHandler = async (req, res) => {
 
     try {
       await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+      if(hasOpenItems)await openItems.validate(transaction,sql,inputItems);
+      if (comboOrder.groups.length) {
+        await comboOrders.validateCatalog(transaction,sql,comboOrder.groups);
+      }
+
 
       // Only look up an existing unpaid invoice when the frontend explicitly
       // passed one via existingInvoiceNo (add-more flow). For brand-new orders
@@ -3735,7 +3799,7 @@ const confirmCartHandler = async (req, res) => {
 
       for (const item of normalizedItems) {
         const lookupReq = new sql.Request(transaction);
-        lookupReq.input('TabelNo', sql.NVarChar(50), tableNo); 
+        lookupReq.input('TabelNo', sql.NVarChar(50), tableNo);
         lookupReq.input('InvoiceNo', sql.NVarChar(50), invoiceNo);
         lookupReq.input('ItemCode', sql.NVarChar(50), item.ItemCode);
 
@@ -3787,13 +3851,13 @@ const confirmCartHandler = async (req, res) => {
           insertReq.input('CusName', sql.VarChar(200), cusNameRaw || ' ');
 
           await insertReq.query(`
-            INSERT INTO dbo.Tbl_HoldUpsCloud (TabelNo, ItemCode, QTY, SalesPrice, ItemRemarks, UserID, TabelGrpID, LPax, FPax, OrderType, InvoiceNo, IsPaid, CusCode, CusName, TxnDateTime) 
+            INSERT INTO dbo.Tbl_HoldUpsCloud (TabelNo, ItemCode, QTY, SalesPrice, ItemRemarks, UserID, TabelGrpID, LPax, FPax, OrderType, InvoiceNo, IsPaid, CusCode, CusName, TxnDateTime)
             VALUES (@TabelNo, @ItemCode, @QTY, @SalesPrice, @ItemRemarks, @UserID, @TabelGrpID, @LPax, @FPax, @OrderType, @InvoiceNo, @IsPaid, @CusCode, @CusName, ${SQL_SRI_LANKA_NOW})
           `);
         }
 
         const deltaQty = rowExists ? (item.QTY - existingQty) : item.QTY;
-        if (deltaQty !== 0) {
+        if (deltaQty !== 0 && !comboCodes.has(item.ItemCode)) {
           // Guard: invoiceNo must be a non-empty string here. An empty string is
           // sent as NULL by the mssql driver for NVarChar, violating the NOT NULL
           // constraint on Tbl_HoldUpsCloudTemp.InvoiceNo.
@@ -3818,24 +3882,57 @@ const confirmCartHandler = async (req, res) => {
           tempReq.input('InvoiceNo', sql.NVarChar(50), invoiceNo);
           tempReq.input('CusCode', sql.Char(10), cusCusCode);
           tempReq.input('CusName', sql.VarChar(200), cusNameRaw || ' ');
+          if(hasOpenItems) { tempReq.input('OpenItm',sql.Char(1),item.OpenItm); tempReq.input('OpenItemDes',sql.VarChar(100),item.OpenItemDes); }
 
           await tempReq.query(`
-            INSERT INTO dbo.Tbl_HoldUpsCloudTemp (TabelNo, UserID, ItemCode, QTY, ItemRemarks, VoidRemark, TabelGrpID, TxnDateTime, LPax, FPax, SalesPrice, MgrID, OrderType, AoR, UserName, InvoiceNo, CusCode, CusName)
-            VALUES (@TabelNo, @UserID, @ItemCode, @QTY, @ItemRemarks, @VoidRemark, @TabelGrpID, ${SQL_SRI_LANKA_NOW}, @LPax, @FPax, @SalesPrice, @MgrID, @OrderType, 'A', @UserName, @InvoiceNo, @CusCode, @CusName)
+            INSERT INTO dbo.Tbl_HoldUpsCloudTemp (TabelNo, UserID, ItemCode, QTY, ItemRemarks, VoidRemark, TabelGrpID, TxnDateTime, LPax, FPax, SalesPrice, MgrID, OrderType, AoR, UserName, InvoiceNo, CusCode, CusName${hasOpenItems ? ", OpenItm, OpenItemDes" : ""})
+            VALUES (@TabelNo, @UserID, @ItemCode, @QTY, @ItemRemarks, @VoidRemark, @TabelGrpID, ${SQL_SRI_LANKA_NOW}, @LPax, @FPax, @SalesPrice, @MgrID, @OrderType, 'A', @UserName, @InvoiceNo, @CusCode, @CusName${hasOpenItems ? ', @OpenItm, @OpenItemDes' : ''})
           `);
         }
+      }
+
+      const savedComboGroups = [];
+      for (const group of comboOrder.groups) {
+        const comboProNo = await comboOrders.allocate(transaction,sql);
+        const snapshot = { ...group.parent, setMenu:true, comboRmks:group.comboRmks, comboProNo, comboSelections:group.rows.filter(x=>!x.isParent).map(x=>({ ...x, quantity:1 })) };
+        for (const row of group.rows) {
+          const request = new sql.Request(transaction);
+          request.input('TabelNo',sql.NVarChar(50),tableNo);
+          request.input('UserID',sql.NVarChar(50),userId);
+          request.input('ItemCode',sql.NVarChar(50),row.menuItemCode);
+          request.input('QTY',sql.Float,1);
+          request.input('ItemRemarks',sql.NVarChar(500),String(row.itemRemarks ?? row.ItemRemarks ?? '').slice(0,500));
+          request.input('VoidRemark',sql.NVarChar(500),' ');
+          request.input('TabelGrpID',sql.NVarChar(50),resolvedTableGrpId);
+          request.input('LPax',sql.Float,lPax); request.input('FPax',sql.Float,fPax);
+          request.input('SalesPrice',sql.Decimal(18,2),Number(row.salesPrice ?? row.SalesPrice));
+          request.input('MgrID',sql.NVarChar(50),'0'); request.input('OrderType',sql.VarChar(5),orderTypeVal);
+          request.input('UserName',sql.VarChar(50),userFullName); request.input('InvoiceNo',sql.NVarChar(50),invoiceNo);
+          request.input('CusCode',sql.Char(10),cusCusCode); request.input('CusName',sql.VarChar(200),cusNameRaw || ' ');
+          request.input('ComboProNo',sql.Char(10),comboProNo); request.input('PlateNo',sql.Int,row.plateNumber);
+          request.input('ComboRmks',sql.NVarChar(500),group.comboRmks);
+          await request.query(`INSERT INTO dbo.Tbl_HoldUpsCloudTemp
+            (TabelNo,UserID,ItemCode,QTY,ItemRemarks,VoidRemark,TabelGrpID,TxnDateTime,LPax,FPax,SalesPrice,MgrID,OrderType,AoR,UserName,InvoiceNo,CusCode,CusName,ComboProNo,PlateNo,ComboRmks)
+            VALUES(@TabelNo,@UserID,@ItemCode,@QTY,@ItemRemarks,@VoidRemark,@TabelGrpID,${SQL_SRI_LANKA_NOW},@LPax,@FPax,@SalesPrice,@MgrID,@OrderType,'A',@UserName,@InvoiceNo,@CusCode,@CusName,@ComboProNo,@PlateNo,@ComboRmks)`);
+        }
+        savedComboGroups.push(snapshot);
       }
 
     const isTakeAwayTable = tableNo && tableNo.toString().toUpperCase().startsWith('TA');
 if (orderTypeVal !== 'TA' && tableNo && !isTakeAwayTable && tableNo !== 'TA-PENDING') {
   await setTableVaccantState(transaction, tableNo, 'N');
 }
+      const confirmResult = {
+        ok:true, message:'Cart confirmed successfully',
+        data:{ tableNo, itemCount:normalizedItems.length, invoiceNo, comboGroups:savedComboGroups,
+          billItems:(comboOrder.groups.length || hasOpenItems) ? normalizedItems.map(row => {
+            const source=items.find(x=>String(x.menuItemCode ?? x.itemCode ?? x.ItemCode).trim()===row.ItemCode);
+            return { menuItemCode:row.ItemCode, menuItmDes:row.OpenItm==='Y'?row.OpenItemDes:(source?.menuItmDes || source?.description || row.ItemCode), openItm:row.OpenItm, openItemDes:row.OpenItemDes, salesPrice:row.SalesPrice, quantity:row.QTY, itemRemarks:row.ItemRemarks };
+          }) : undefined,
+        },
+      };
       await transaction.commit();
-      return res.status(200).json({
-        ok: true,
-        message: 'Cart confirmed successfully',
-        data: { tableNo, itemCount: normalizedItems.length, invoiceNo },
-      });
+      return res.status(200).json(confirmResult);
     } catch (error) {
       try { await transaction.rollback(); } catch (_) {}
       return sendSqlError(res, error, 'Failed to confirm cart');
@@ -3850,10 +3947,10 @@ const billingAddItemHandler = async (req, res) => {
     const body = req.body || {};
     const tableNo = pickString(body.tableNo ?? body.TableNo ?? body.TabelNo, 50);
     const { userId, loginName: userFullName } = getBearerUserInfo(req, body.userId ?? body.UserID ?? 'SYSTEM');
-    
-    
+
+
     const orderTypeVal = pickString(body.orderType ?? body.OrderType ?? '', 10) || 'DI';
-    
+
     let tableGrpId = pickString(body.tableGrpId ?? body.TableGrpID ?? body.TabelGrpID ?? '', 50);
     let lPax = pickNumber(body.lPax ?? body.LPax ?? 0, 0);
     let fPax = pickNumber(body.fPax ?? body.FPax ?? 0, 0);
@@ -3894,6 +3991,8 @@ const billingAddItemHandler = async (req, res) => {
 
       // One open bill per table: the invoice is the table's, not the caller's.
       invoiceNo = await resolveBillInvoice(transaction, tableNo, invoiceNo);
+      if(await openItems.hasOpenRows(transaction,sql,invoiceNo))throw new Error('Open-item invoices cannot be edited with legacy billing actions.');
+      if (await comboOrders.hasGroups(transaction,sql,invoiceNo)) throw new Error('Confirmed combo invoices cannot be edited using item-code billing actions yet.');
 
       if (orderTypeVal === 'TA') {
         tableGrpId = " ";
@@ -3948,9 +4047,9 @@ const billingAddItemHandler = async (req, res) => {
           tempReq.input('QTY', sql.Float, item.QTY);
           tempReq.input('SalesPrice', sql.Decimal(18, 2), item.SalesPrice * item.QTY);
           tempReq.input('ItemRemarks', sql.NVarChar(500), item.ItemRemarks);
-          
+
           tempReq.input('TabelGrpID', sql.NVarChar(50), tableGrpId === " " ? " " : (tableGrpId || null));
-          
+
           tempReq.input('LPax', sql.Float, lPax);
           tempReq.input('FPax', sql.Float, fPax);
           tempReq.input('MgrID', sql.NVarChar(50), mgrId || '0');
@@ -4047,7 +4146,7 @@ const billingAddItemHandler = async (req, res) => {
           }
         } catch (err) {
           console.error(`[DB ERROR] Failed to save item: ${item.ItemCode} -> Error:`, err.message);
-          throw err; 
+          throw err;
         }
       }
 
@@ -4080,7 +4179,7 @@ const billingRemoveItemHandler = async (req, res) => {
     const LPax = body.LPax ?? body.lPax ?? 0;
     const FPax = body.FPax ?? body.fPax ?? 0;
     const SalesPrice = body.SalesPrice ?? body.salesPrice ?? 0;
-    
+
     const orderTypeVal = pickString(body.orderType ?? body.OrderType ?? '', 10) || 'DI';
     let InvoiceNo = body.InvoiceNo ?? body.invoiceNo ?? null;
 
@@ -4096,7 +4195,7 @@ const billingRemoveItemHandler = async (req, res) => {
     const voidRemarkValue = pickString(VoidRemark ?? ' ', 500);
     const mgrIdValue = pickString(MgrID ?? '', 50);
     console.log('[VOID] MgrID received from frontend:', mgrIdValue);
-    
+
     let tableGrpIdValue = pickString(TabelGrpID ?? '', 50);
     const lPaxValue = pickNumber(LPax, 0);
     const fPaxValue = pickNumber(FPax, 0);
@@ -4121,6 +4220,8 @@ const billingRemoveItemHandler = async (req, res) => {
       // Same table, same bill: the invoice is read off the bill, not taken from
       // the request, so a void can never land on a different bill.
       InvoiceNo = await resolveBillInvoice(transaction, tableNoValue, InvoiceNo);
+      if(await openItems.hasOpenRows(transaction,sql,InvoiceNo))throw new Error('Open-item invoices cannot be edited with legacy billing actions.');
+      if (await comboOrders.hasGroups(transaction,sql,InvoiceNo)) throw new Error('Confirmed combo invoices cannot be edited using item-code billing actions yet.');
 
       if (orderTypeVal === 'TA') {
         tableGrpIdValue = " ";
@@ -4181,13 +4282,13 @@ const billingRemoveItemHandler = async (req, res) => {
       logReq.input('ItemRemarks', sql.NVarChar(500), itemRemarksValue);
       logReq.input('VoidRemark', sql.NVarChar(500), voidRemarkValue);
       logReq.input('MgrID', sql.NVarChar(50), mgrIdValue);
-      
+
       logReq.input('TabelGrpID', sql.NVarChar(50), tableGrpIdValue === " " ? " " : (tableGrpIdValue || null));
-      
+
       logReq.input('LPax', sql.Float, lPaxValue);
       logReq.input('FPax', sql.Float, fPaxValue);
       logReq.input('SalesPrice', sql.Decimal(18, 2), salesPriceValue);
-      logReq.input('OrderType', sql.VarChar(5), orderTypeVal); 
+      logReq.input('OrderType', sql.VarChar(5), orderTypeVal);
       logReq.input('UserName', sql.VarChar(50), userFullName);
       logReq.input('InvoiceNo', sql.NVarChar(50), pickString(InvoiceNo, 50));
 
@@ -4481,13 +4582,14 @@ const getBillItemsHandler = async (req, res) => {
       return res.json({ ok: true, data: { invoiceNo: invoiceNo || null, tableNo: tableNo || null, items: [], totalAmount: 0 } });
     }
 
-    const items = result.recordset.map((row) => ({
+    let items = result.recordset.map((row) => ({
       menuItemCode: row.ItemCode,
       menuItmDes: row.MenuItmDes,
       salesPrice: Number(row.SalesPrice ?? 0),
       quantity: Number(row.QTY ?? 0),
       itemRemarks: row.ItemRemarks ?? '',
     }));
+
 
     const totalAmount = items.reduce((sum, it) => sum + it.salesPrice * it.quantity, 0);
     const first = result.recordset[0];
@@ -5316,13 +5418,14 @@ app.get('/api/bills/by-table/:tableNo', async (req, res) => {
     snapshot.posLines.forEach((line) => addLine(line, 'pos'));
     snapshot.pendingLines.forEach((line) => addLine(line, 'app'));
 
-    const items = Array.from(itemMap.values()).map((item) => ({
+    let items = Array.from(itemMap.values()).map((item) => ({
       ...item,
       // Every line is editable, including the ones the POS opened. `posQty` is
       // kept so the screen can say how much of the line the POS already holds.
       readOnly: false,
       lockedQty: 0,
     }));
+
 
     return res.json({
       ok: true,
@@ -5367,7 +5470,7 @@ app.get('/api/customer/:phone', async (req, res) => {
     const result = await pool.request()
       .input('phone', sql.VarChar, req.params.phone)
       .query('SELECT CusName FROM Tbl_CustomerMaster WHERE RegTel = @phone');
-      
+
     if (result.recordset.length > 0) {
       res.json({ exists: true, customerName: result.recordset[0].CusName });
     } else {
@@ -5384,8 +5487,8 @@ app.post('/api/customer/save', async (req, res) => {
   const regTelVal  = String(RegTel || '').trim().substring(0, 15);
   const cusNameVal = String(CusName || 'Guest').trim().substring(0, 200);
   const rmksVal    = String(Rmks || '').trim().substring(0, 400);
-  const locCodeVal = '01'; 
-  const txnTypeVal = 'CUS'; 
+  const locCodeVal = '01';
+  const txnTypeVal = 'CUS';
 
   try {
     const pool = await poolPromise;
@@ -5409,7 +5512,7 @@ app.post('/api/customer/save', async (req, res) => {
 
       if (txnResult.recordset.length > 0) {
         const row = txnResult.recordset[0];
-        const prefix = String(row.Prefix || '').trim(); 
+        const prefix = String(row.Prefix || '').trim();
         const nextNo = Number(row.TxnNo);
         finalCusCode = (prefix + String(nextNo).padStart(6, '0')).substring(0, 10);
 
@@ -5438,10 +5541,10 @@ app.post('/api/customer/save', async (req, res) => {
             CusBehaviour, BlackList, BlackListRemarks
           )
           VALUES (
-            @LocCode, @CusCode, @CusName, '', '', '', '', 
-            @RegTel, @RegTel, '', '', 1, 0, 
+            @LocCode, @CusCode, @CusName, '', '', '', '',
+            @RegTel, @RegTel, '', '', 1, 0,
             0, 0, @Rmks, 0, 'System', GETDATE(),
-            0, 0, 0, '', '', 
+            0, 0, 0, '', '',
             @CusBehaviour, 0, ''
           )`);
     }
@@ -5455,8 +5558,8 @@ app.get('/api/user-groups', async (req, res) => {
   try {
     const pool = await sql.connect(dbConfig);
     const result = await pool.request().query(`
-      SELECT GroupId, GroupDes 
-      FROM Tbl_UserGroups 
+      SELECT GroupId, GroupDes
+      FROM Tbl_UserGroups
       WHERE GroupDes IS NOT NULL
     `);
     res.json({ success: true, data: result.recordset });
@@ -5483,13 +5586,13 @@ app.get('/api/user-floor-access/:userId', async (req, res) => {
 app.get('/api/auth/workers', async (req, res) => {
   try {
     const pool = await poolPromise;
-    
+
     const result = await pool.request().query(`
-      SELECT 
-        UserId, 
-        UserName, 
-        LoginName, 
-        ContNo, 
+      SELECT
+        UserId,
+        UserName,
+        LoginName,
+        ContNo,
         GroupId,
         Enable
       FROM Tbl_UserDetails
@@ -5821,28 +5924,28 @@ app.post('/api/devices/check-in', async (req, res) => {
       .input('locCode', sql.VarChar, resolvedLocCode)
       .query(`
         INSERT INTO Tbl_Warkstation (
-          Warkstation, LocCode, DirectPrinting, CrystalPrinting, PrinterPort, 
-          KOTPrinter, BOTPrinter, OthPrinter, KOTBOTAct, KOTFONTSIZE, 
-          BOTFONTSIZE, KOTSLIPFROMBILLPRINTER, BOTSLIPFROMBILLPRINTER, OTHSLIPFROMBILLPRINTER, CrysPrintView, 
-          OTHFONTSIZE, ColumnSize, LeftColumnWidth, OrderNoFontSize, TablNoFontSize, 
-          OrderNoFontBold, TablNoFontBold, SwipeEnable, OrderCounter, LoadItemsSeparately, 
-          DisplayEnable, DisplayPort, MessagingEnable, MessagingPort, FrontFontName, 
-          FrontFontBoldYN, FrontFontSize, FrontFontColour, DefaultLoading, ShowMyOrdersOnly, 
-          CusSlipEnable, DeliveryEnable, DocutSlipEnable, PickUpEnable, Bay1Printer, 
-          Bay2Printer, Bay3Printer, Bay4Printer, HeapPrinter, BAY1FONTSIZE, 
-          BAY2FONTSIZE, BAY3FONTSIZE, BAY4FONTSIZE, BAY5FONTSIZE, HeapFONTSIZE, 
+          Warkstation, LocCode, DirectPrinting, CrystalPrinting, PrinterPort,
+          KOTPrinter, BOTPrinter, OthPrinter, KOTBOTAct, KOTFONTSIZE,
+          BOTFONTSIZE, KOTSLIPFROMBILLPRINTER, BOTSLIPFROMBILLPRINTER, OTHSLIPFROMBILLPRINTER, CrysPrintView,
+          OTHFONTSIZE, ColumnSize, LeftColumnWidth, OrderNoFontSize, TablNoFontSize,
+          OrderNoFontBold, TablNoFontBold, SwipeEnable, OrderCounter, LoadItemsSeparately,
+          DisplayEnable, DisplayPort, MessagingEnable, MessagingPort, FrontFontName,
+          FrontFontBoldYN, FrontFontSize, FrontFontColour, DefaultLoading, ShowMyOrdersOnly,
+          CusSlipEnable, DeliveryEnable, DocutSlipEnable, PickUpEnable, Bay1Printer,
+          Bay2Printer, Bay3Printer, Bay4Printer, HeapPrinter, BAY1FONTSIZE,
+          BAY2FONTSIZE, BAY3FONTSIZE, BAY4FONTSIZE, BAY5FONTSIZE, HeapFONTSIZE,
           Bay5Printer, ProIncOrders, IsApproved
         ) VALUES (
-          @deviceId, @locCode, 0, 0, '0', 
-          '0', '0', '0', 0, 0, 
-          0, 0, 0, 0, 0, 
-          0, 0, 0, 0, 0, 
-          0, 0, 'N', 'N', 'N', 
-          0, 0, 0, 0, ' ', 
-          0, 0, 0, 'DI', 0, 
-          0, 0, 0, 0, '0', 
-          '0', '0', '0', '0', 0, 
-          0, 0, 0, 0, 0, 
+          @deviceId, @locCode, 0, 0, '0',
+          '0', '0', '0', 0, 0,
+          0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0,
+          0, 0, 'N', 'N', 'N',
+          0, 0, 0, 0, ' ',
+          0, 0, 0, 'DI', 0,
+          0, 0, 0, 0, '0',
+          '0', '0', '0', '0', 0,
+          0, 0, 0, 0, 0,
           ' ', 0, 0
         )
       `);
@@ -6027,3 +6130,10 @@ const { router: aiReportRouter, setPool, setConfig } = require('./routes/aiRepor
 setPool(() => poolPromise);   // pool function inject
 setConfig(sysConfig);          // GROQ_API_KEY inject (no circular import)
 app.use('/api', aiReportRouter);
+
+// Last-resort API error boundary: log internals, never return SQL/stack details.
+app.use('/api', (error,req,res,next) => {
+  console.error('[Unhandled API error]',error);
+  if(res.headersSent)return next(error);
+  return res.status(500).json({ok:false,message:publicErrors.fallback});
+});
