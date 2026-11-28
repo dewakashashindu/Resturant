@@ -558,6 +558,21 @@ export default function SettingsScreen() {
           /* ════ SYSTEM TAB ════ */
           <>
             <View style={landscapeCell}>
+              <Text style={s.sectionLabel}>System Settings</Text>
+              <TouchableOpacity style={s.actionCard} activeOpacity={0.85}
+                accessibilityRole="button" accessibilityLabel="Printer Settings"
+                onPress={() => router.push('/Screens/printer-settings')}>
+                <View style={[s.actionCardIcon, { backgroundColor: 'rgba(114,86,60,0.1)' }]}>
+                  <Ionicons name="print-outline" size={22} color={OperationalColors.primary} />
+                </View>
+                <View style={s.actionCardText}>
+                  <Text style={s.actionCardLabel}>Printer Settings</Text>
+                  <Text style={s.actionCardSub}>Connection, paper size and bill template</Text>
+                </View>
+                <Text style={s.actionCardArrow}>›</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={landscapeCell}>
             <Text style={s.sectionLabel}>Data Synchronization</Text>
 
             <TouchableOpacity

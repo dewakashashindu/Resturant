@@ -2152,18 +2152,38 @@ const goBack = useCallback(() => {
             <Text style={s.netTotalValue}>{netTotal.toFixed(2)}</Text>
           </View>
         )}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
         <TouchableOpacity
           style={[
             s.printBtn,
-            { backgroundColor: footerButtonBackgroundColor },
+            { flex: 1, backgroundColor: footerButtonBackgroundColor },
             !isBillChanged && { opacity: 0.6 },
           ]}
           activeOpacity={isBillChanged && billIsOpen && !isSavingBillingChanges ? 0.85 : 1}
           onPress={handleSaveChanges}
           disabled={!isBillChanged || !billIsOpen || isSavingBillingChanges}
         >
-          <Text style={s.printText}>{footerButtonLabel}</Text>
+          <Text style={[s.printText, { fontSize: isTablet ? 17 : 12 }]}>{footerButtonLabel}</Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Print Confirmation"
+          disabled={!billIsOpen || isSavingBillingChanges || isHydratingBill || isLoadingBillFromDb}
+          style={[s.printBtn, { flex: 1, backgroundColor: OperationalColors.primary },
+            (!billIsOpen || isSavingBillingChanges || isHydratingBill || isLoadingBillFromDb) && { opacity: 0.5 }]}
+          onPress={() => {
+            if (isBillChanged) {
+              Alert.alert('Unsaved Changes', 'Please save your changes before printing this bill.');
+              return;
+            }
+            Alert.alert('Print Confirmation',
+              'Printer connection and printing are not enabled yet. No print job will be sent, and this bill will remain unchanged.',
+              [{ text: 'Cancel', style: 'cancel' },
+                { text: 'Printer Settings', onPress: () => router.push('/Screens/printer-settings') }]);
+          }}>
+          <Text style={[s.printText, { fontSize: isTablet ? 17 : 12 }]}>Print Confirmation</Text>
+        </TouchableOpacity>
+        </View>
       </View>
 
       {/* VOID MODAL */}
