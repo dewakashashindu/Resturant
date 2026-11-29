@@ -3530,13 +3530,13 @@ const getBearerUserInfo = (req, fallbackUserId = 'SYSTEM') => {
       if (decoded && typeof decoded === 'object') {
         const userId    = pickString(decoded.userId,   50) || fallback;
         const loginName = pickString(decoded.username, 50) || userId;
-        return { userId, loginName };
+        return { userId, loginName, authenticated: true };
       }
     }
   } catch (error) {
     console.warn('Bearer token verification failed:', error && error.message ? error.message : error);
   }
-  return { userId: fallback, loginName: fallback };
+  return { userId: fallback, loginName: fallback, authenticated: false };
 };
 
 const getSqlErrorNumber = (error) => {
@@ -3609,7 +3609,6 @@ const confirmCartHandler = async (req, res) => {
     try { hasOpenItems = await openItems.validate(pool,sql,inputItems); }
     catch(error) { return res.status(400).json({ok:false,message:error.message}); }
     if(hasOpenItems) {
-      if(body.existingInvoiceNo||body.invoiceNo||body.InvoiceNo) return res.status(409).json({ok:false,message:'Open items currently require a new order. Existing-bill customisation needs a main-table schema upgrade.'});
       const schema=await pool.request().query("SELECT COL_LENGTH('dbo.Tbl_HoldUpsCloudTemp','OpenItm') AS O,COL_LENGTH('dbo.Tbl_HoldUpsCloudTemp','OpenItemDes') AS D");
       if(!schema.recordset?.[0]?.O||!schema.recordset?.[0]?.D)return res.status(409).json({ok:false,message:'Run backend/migrations/20261117_open_items.sql first.'});
     }
@@ -3661,8 +3660,6 @@ const confirmCartHandler = async (req, res) => {
     }
 
     let invoiceNo = pickString(body.existingInvoiceNo ?? body.invoiceNo ?? body.InvoiceNo, 50);
-    if(invoiceNo && await openItems.hasOpenRows(pool,sql,invoiceNo))return res.status(409).json({ok:false,message:'Legacy editing of open-item invoices is disabled to preserve custom names/prices.'});
-    if (invoiceNo && await comboOrders.hasGroups(pool,sql,invoiceNo)) return res.status(409).json({ ok:false, message:'This invoice contains confirmed combo groups. Legacy add-more/edit is disabled to preserve plate details.' });
 
 
     // forceNewInvoice: true means the frontend explicitly wants a brand-new
@@ -3717,9 +3714,21 @@ const confirmCartHandler = async (req, res) => {
 
     try {
       await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+      if (invoiceNo && !forceNewInvoice) {
+        try { await openItems.validateAddMore(transaction,sql,invoiceNo,tableNo,items); }
+        catch (error) {
+          // Preserve actionable business validation without relabelling database failures.
+          if (!getSqlErrorNumber(error) && !error.code) error.number = 50017;
+          throw error;
+        }
+      }
       if(hasOpenItems)await openItems.validate(transaction,sql,inputItems);
+      let componentContext;
       if (comboOrder.groups.length) {
+        const authenticatedUser = getBearerUserInfo(req, '');
+        if (!authenticatedUser.authenticated) throw new Error('Please sign in again before confirming a set menu.');
         await comboOrders.validateCatalog(transaction,sql,comboOrder.groups);
+        componentContext = await comboOrders.loadComponentContext(transaction,sql,comboOrder.groups,authenticatedUser.userId);
       }
 
 
@@ -3915,6 +3924,7 @@ const confirmCartHandler = async (req, res) => {
             (TabelNo,UserID,ItemCode,QTY,ItemRemarks,VoidRemark,TabelGrpID,TxnDateTime,LPax,FPax,SalesPrice,MgrID,OrderType,AoR,UserName,InvoiceNo,CusCode,CusName,ComboProNo,PlateNo,ComboRmks)
             VALUES(@TabelNo,@UserID,@ItemCode,@QTY,@ItemRemarks,@VoidRemark,@TabelGrpID,${SQL_SRI_LANKA_NOW},@LPax,@FPax,@SalesPrice,@MgrID,@OrderType,'A',@UserName,@InvoiceNo,@CusCode,@CusName,@ComboProNo,@PlateNo,@ComboRmks)`);
         }
+        await comboOrders.writeComponents(transaction,sql,group,comboProNo,invoiceNo,componentContext);
         savedComboGroups.push(snapshot);
       }
 

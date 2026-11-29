@@ -1030,6 +1030,7 @@ export default function ItemSelection() {
     if (!item) return;
     const normalizedKey    = normalizeMenuItemCode(item.key);
     const existingCartItem = getStoredCartItem(normalizedKey);
+    if (existingCartItem?.readOnly) { Alert.alert('Read-only item', 'Choose a new item code. Existing confirmed items cannot be changed.'); return; }
     const safeQuantity     = Math.max(1, existingCartItem?.quantity ?? 1);
     upsertCartItem({
       menuItemCode: normalizedKey,
@@ -1050,8 +1051,10 @@ export default function ItemSelection() {
   }) => {
     const normalizedKey    = normalizeMenuItemCode(item.key);
     const existingCartItem = getStoredCartItem(normalizedKey);
+    if (existingCartItem?.readOnly) { Alert.alert('Read-only item', 'Choose a new item code. Existing confirmed items cannot be changed.'); return; }
     const catalog = cachedItems.find(x => getMenuItemCode(x) === normalizedKey);
     if (isMenuFlag(catalog?.AskForPrice)) {
+      if (existingCartItem?.readOnly) { Alert.alert('Read-only item', 'Existing open items cannot be changed. Choose a different item code.'); return; }
       useOpenItemEditor.getState().open(existingCartItem ?? { menuItemCode: normalizedKey, menuItmDes: item.label, salesPrice: Number(item.price) || 0, quantity: 1, itemRemarks: '' });
       return;
     }

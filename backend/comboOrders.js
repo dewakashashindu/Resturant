@@ -10,7 +10,7 @@ function prepareComboOrder(items) {
   const code=codeOf(raw), qty=Number(raw.quantity ?? raw.QTY);
   if(!code || code.length>50 || !Number.isInteger(qty) || qty<1 || qty>500) throw new Error('Invalid set-menu quantity/code');
   const remarks=String(raw.comboRmks ?? '').trim();
-  if(remarks.length>500) throw new Error('ComboRmks must not exceed 500 characters');
+  if(remarks.length>50) throw new Error('Combo group notes must not exceed 50 characters');
   const parent={...raw,menuItemCode:code,quantity:qty};
   const rows=[];
   for(let p=1;p<=qty;p++)rows.push({...parent,quantity:1,plateNumber:p,isParent:true});
@@ -61,3 +61,60 @@ async function hasGroups(context,sql,invoiceNo) {
  return rows.recordset.length>0;
 }
 module.exports.hasGroups=hasGroups;
+
+function shortCode(value, label) {
+ const text=String(value??'').trim();
+ if(!text || text.length>10)throw new Error(`${label} must contain 1–10 characters.`);
+ return text;
+}
+async function loadComponentContext(context,sql,groups,userId) {
+ const user=shortCode(userId,'User ID');
+ const users=await new sql.Request(context).input('user',sql.Char(10),user).query(`
+  SELECT DISTINCT LTRIM(RTRIM(LOCCODE)) AS LocCode FROM dbo.Tbl_UserDetails
+  WHERE LTRIM(RTRIM(UserId))=@user`);
+ const locations=[...new Set((users.recordset??[]).map(x=>String(x.LocCode??'').trim()))];
+ if(locations.length!==1 || !locations[0])throw new Error('A single valid user location is required to confirm this set menu.');
+ const location=shortCode(locations[0],'Location code'), costs=new Map();
+ for(const group of groups) {
+  shortCode(group.parent.menuItemCode,'Set-menu code');
+  for(const row of group.rows.filter(x=>!x.isParent)) {
+   const code=shortCode(row.menuItemCode,'Component code');
+   if(costs.has(code))continue;
+   const result=await new sql.Request(context).input('code',sql.Char(10),code).query('SELECT CostPrice FROM dbo.Tbl_MenuItems WHERE MenuItmId=@code');
+   const rows=result.recordset??[], value=rows[0]?.CostPrice;
+   if(rows.length!==1 || value===null || value===undefined || !Number.isFinite(Number(value)) || Number(value)<0)throw new Error('A selected combo item has no valid cost price. Please contact your administrator.');
+   costs.set(code,Number(value));
+  }
+ }
+ return {user,location,costs};
+}
+async function writeComponents(context,sql,group,comboProNo,invoiceNo,metadata) {
+ const combo=shortCode(comboProNo,'Combo number');
+ // POS owns InvNo: the mobile app deliberately writes one space, not its cloud invoice.
+ const invoice=' ';
+ const setCode=shortCode(group.parent.menuItemCode,'Set-menu code');
+ for(const row of group.rows.filter(x=>!x.isParent)) {
+  const code=shortCode(row.menuItemCode,'Component code');
+  if(!metadata.costs.has(code))throw new Error('A selected combo item has no cost price.');
+  const request=new sql.Request(context);
+  request.input('ComboProNo',sql.Char(10),combo).input('SetMenuCode',sql.Char(10),setCode)
+   .input('ItemCode',sql.Char(10),code).input('Qty',sql.Float,1)
+   .input('SalesPrice',sql.Float,Number(row.salesPrice??row.SalesPrice))
+   .input('UserID',sql.Char(10),metadata.user).input('InvNo',sql.Char(10),invoice)
+   .input('PlateNo',sql.Char(10),shortCode(row.plateNumber,'Plate number'))
+   .input('CostPrice',sql.Float,metadata.costs.get(code)).input('LocCode',sql.Char(10),metadata.location)
+   .input('ComboNoteUnicode',sql.NVarChar(50),group.comboRmks||null);
+  // Validate varchar conversion on SQL Server: reject lossy Unicode or byte overflow.
+  await request.query(`
+   DECLARE @ComboRmks varchar(max)=CONVERT(varchar(max),@ComboNoteUnicode);
+   IF @ComboNoteUnicode IS NOT NULL AND
+      (DATALENGTH(@ComboRmks)>50 OR CONVERT(varbinary(max),CONVERT(nvarchar(max),@ComboRmks))<>CONVERT(varbinary(max),@ComboNoteUnicode))
+    BEGIN RAISERROR('The combo note cannot be stored. Use supported characters within 50 bytes.',16,1); RETURN; END;
+   INSERT INTO dbo.Tbl_AddRemovedComboItems
+    (ComboProNo,SetMenuCode,ItemCode,Qty,SalesPrice,Tag,WhatGrid,UserID,TxndateTime,InvNo,PlateNo,Printed,CostPrice,lOCCODE,ComboRmks)
+   VALUES (@ComboProNo,@SetMenuCode,@ItemCode,@Qty,@SalesPrice,'C','C',@UserID,
+    DATEADD(MINUTE,330,GETUTCDATE()),@InvNo,@PlateNo,'N',@CostPrice,@LocCode,@ComboRmks)`);
+ }
+}
+module.exports.loadComponentContext=loadComponentContext;
+module.exports.writeComponents=writeComponents;

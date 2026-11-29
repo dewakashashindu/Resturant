@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Alert,
   BackHandler,
   Image,
@@ -44,6 +45,8 @@ const VOID_REMARK_PRESETS = [
   'No Garlic',
   'Take Away',
 ];
+
+const isConfirmedOpenItem = (item: any) => item?.openItm === 'Y' || useItemStore.getState().items.some(c => String(c.MenuItemCode ?? c.MenuItmId ?? '').trim() === String(item?.menuItemCode ?? '').trim() && ['1','true','y'].includes(String(c.AskForPrice ?? '').toLowerCase()));
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function BillingScreen() {
@@ -97,6 +100,7 @@ export default function BillingScreen() {
 
     const source: any[] = orderItems.length
       ? orderItems.filter(Boolean).map((it) => ({
+          ...it,
           menuItemCode: it.menuItemCode,
           menuItmDes: it.menuItmDes ?? '',
           salesPrice: it.salesPrice ?? 0,
@@ -124,7 +128,7 @@ export default function BillingScreen() {
           ...item,
           posQty,
           lockedQty: 0,
-          readOnly: false,
+          readOnly: isConfirmedOpenItem(item),
         };
       });
   }, [lastConfirmedOrder, cartItems, posLockByCode]);
@@ -431,6 +435,7 @@ export default function BillingScreen() {
         invoiceNo: targetInvoiceNo ?? data.invoiceNo ?? undefined,
         createdAt: data.createdAt || new Date().toISOString(),
         items: freshItems.map((item: any) => ({
+          ...item,
           menuItemCode: item.menuItemCode || item.ItemCode || item.itemCode,
           openItm: item.openItm === 'Y' ? 'Y' : 'N',
           openItemDes: item.openItemDes ?? '',
@@ -518,10 +523,18 @@ export default function BillingScreen() {
     useCallback(() => {
       const currentInvoice = routeInvoiceNo ? String(routeInvoiceNo) : undefined;
       fetchOrderDetails(currentInvoice);
-      // First look at the POS bill straight away; it answers before a merge.
-      loadTableBill(0);
+      let active = true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const syncQuietly = async () => {
+        if (!active) return;
+        if (AppState.currentState === 'active') await loadTableBill(0);
+        if (active) timer = setTimeout(syncQuietly, 5000);
+      };
+      void syncQuietly();
 
       return () => {
+        active = false;
+        if (timer) clearTimeout(timer);
         // The popup is a native overlay: closing it on the way out is what stops
         // it from painting over the screen that comes next.
         setIsCustomerModalVisible(false);
@@ -568,6 +581,7 @@ export default function BillingScreen() {
   }, []);
 
   const openBillingRemarkModal = useCallback((item: any) => {
+    if (isConfirmedOpenItem(item)) { Alert.alert('Read-only item', 'Existing open items cannot be changed.'); return; }
     setBillingRemarkItemId(item.menuItemCode);
     setBillingRemarkItemName(item.menuItmDes ?? '');
     const existing = String(item.itemRemarks ?? '').trim();
@@ -1222,6 +1236,7 @@ const goBack = useCallback(() => {
   };
 
   const updateDisplayedQuantity = (menuItemCode: string, delta: number) => {
+    if (isConfirmedOpenItem({ menuItemCode })) { Alert.alert('Read-only item', 'Existing open items cannot be changed.'); return; }
     if (lastConfirmedOrder) {
       const currentItem = lastConfirmedOrder.items.find(
         (it) => it.menuItemCode === menuItemCode,
@@ -1635,6 +1650,7 @@ const goBack = useCallback(() => {
           invoiceNo: targetInvoiceNo ?? data.invoiceNo ?? undefined,
           createdAt: data.createdAt || new Date().toISOString(),
           items: freshItems.map((item: any) => ({
+          ...item,
             menuItemCode: item.menuItemCode || item.ItemCode || item.itemCode,
             menuItmDes: item.menuItmDes || item.ItemDescription || '',
             salesPrice: Number(item.salesPrice ?? item.SalesPrice ?? 0),
@@ -1868,58 +1884,6 @@ const goBack = useCallback(() => {
               <Text style={s.billSyncRetryText}>Reload bill</Text>
             </TouchableOpacity>
           </View>
-        ) : billSyncPhase !== 'idle' ? (
-          <View
-            style={[
-              s.billSyncCard,
-              billSyncPhase === 'onbill' && s.billSyncCardOn,
-              billSyncPhase === 'error' && s.billSyncCardError,
-            ]}
-          >
-            {billSyncPhase === 'onbill' ? (
-              <>
-                <Text style={s.billSyncTitle}>On the bill</Text>
-                <Text style={s.billSyncText}>
-                  {`${billSyncInfo?.qty ?? 0} item${(billSyncInfo?.qty ?? 0) === 1 ? '' : 's'} posted by the POS`
-                    + (billSyncInfo?.billType === 'pos' ? ' - opened at the POS' : '')}
-                </Text>
-              </>
-            ) : billSyncPhase === 'error' ? (
-              <>
-                <Text style={[s.billSyncTitle, s.billSyncTitleError]}>Bill not reachable</Text>
-                <Text style={s.billSyncText}>{billSyncError}</Text>
-                <TouchableOpacity
-                  style={s.billSyncRetry}
-                  activeOpacity={0.85}
-                  onPress={() => loadTableBill(8000)}
-                >
-                  <Text style={s.billSyncRetryText}>Retry</Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                <View style={s.billSyncRow}>
-                  <ActivityIndicator size="small" color={OperationalColors.primary} />
-                  <Text style={s.billSyncTitle}>Syncing with the POS</Text>
-                </View>
-                <Text style={s.billSyncText}>
-                  {billSyncPhase === 'pending'
-                    ? 'Order sent. Waiting for the POS to post it to the bill.'
-                    : 'Waiting for the POS to post the bill for this table.'}
-                  {billSyncInfo && billSyncInfo.pendingQty > 0
-                    ? ` ${billSyncInfo.pendingQty} item${billSyncInfo.pendingQty === 1 ? '' : 's'} not posted yet.`
-                    : ''}
-                </Text>
-                <TouchableOpacity
-                  style={s.billSyncRetry}
-                  activeOpacity={0.85}
-                  onPress={() => loadTableBill(8000)}
-                >
-                  <Text style={s.billSyncRetryText}>Check again</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
         ) : null}
 
         {isLoadingBillFromDb ? (
@@ -1957,6 +1921,7 @@ const goBack = useCallback(() => {
                         </Text>
                         <View style={s.qtyPill}>
                           <TouchableOpacity
+                            disabled={item.openItm === 'Y' || useItemStore.getState().items.some(c => String(c.MenuItemCode ?? c.MenuItmId ?? '').trim() === item.menuItemCode && ['1','true','y'].includes(String(c.AskForPrice ?? '').toLowerCase()))}
                             onPress={() =>
                               updateDisplayedQuantity(item.menuItemCode, -1)
                             }
@@ -1974,6 +1939,7 @@ const goBack = useCallback(() => {
                           </TouchableOpacity>
                           <Text style={s.qtyText}>{item.quantity}</Text>
                           <TouchableOpacity
+                            disabled={item.openItm === 'Y' || useItemStore.getState().items.some(c => String(c.MenuItemCode ?? c.MenuItmId ?? '').trim() === item.menuItemCode && ['1','true','y'].includes(String(c.AskForPrice ?? '').toLowerCase()))}
                             onPress={() =>
                               updateDisplayedQuantity(item.menuItemCode, 1)
                             }
@@ -2080,11 +2046,17 @@ const goBack = useCallback(() => {
 
                   const activeConfirmedOrder =
                     useOrderStore.getState().lastConfirmedOrder ?? lastConfirmedOrder;
+                  const confirmedBaseline = activeConfirmedOrder?.items?.length ? activeConfirmedOrder.items : displayedItems;
+                  const comboBill = confirmedBaseline.some((item: any) => item.setMenu || item.comboSelections?.length || useItemStore.getState().items.some(c =>
+                    String(c.MenuItemCode ?? c.MenuItmId ?? '').trim() === item.menuItemCode &&
+                    [c.SetMenu, c.ComboItems].some(value => ['1','true','y'].includes(String(value ?? '').trim().toLowerCase()))));
                   const baseItemsForSelection = (
                     activeConfirmedOrder?.items?.length
                       ? activeConfirmedOrder.items
                       : displayedItems
                   ).map((item: any) => ({
+                    ...item,
+                    readOnly: comboBill || item.readOnly === true || item.openItm === 'Y' || useItemStore.getState().items.some(c => String(c.MenuItemCode ?? c.MenuItmId ?? '').trim() === item.menuItemCode && ['1','true','y'].includes(String(c.AskForPrice ?? '').toLowerCase())),
                     menuItemCode: item.menuItemCode,
                     menuItmDes: item.menuItmDes ?? '',
                     salesPrice: Number(item.salesPrice ?? 0) || 0,

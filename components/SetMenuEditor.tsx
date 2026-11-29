@@ -53,6 +53,7 @@ export default function SetMenuEditor() {
     else apply();
   };
   const save = () => {
+    if (comboRmks.trim().length > 50) { Alert.alert('Note too long', 'Combo group notes must not exceed 50 characters.'); return; }
     const current = useCartStore.getState().cartItems.find(x => x.menuItemCode === draft.menuItemCode);
     if (current?.readOnly || (current?.lockedQty ?? 0) > 0 || (current?.posQty ?? 0) > 0) { Alert.alert('Read-only item', 'Existing billed plates cannot be customised.'); return; }
     useCartStore.getState().upsertCartItem({ ...current, ...draft, quantity: qty, setMenu: true, comboSelections: selected, comboRmks: comboRmks.trim(), itemRemarks: itemRemarks.trim() }); close();
@@ -68,7 +69,7 @@ export default function SetMenuEditor() {
       {loadError && <Text style={s.hint}>Could not refresh combos. Showing synced items only. Reopen to retry.</Text>}
       {!available.length && <Text style={s.hint}>No eligible combo items found. Sync menu data if needed.</Text>}{available.map(x => <View key={x.code} style={[s.card, s.row]}><View style={{ flex: 1 }}><Text>{x.description}</Text><Text style={s.hint}>LKR {x.price.toFixed(2)}</Text></View><TouchableOpacity style={s.button} onPress={() => setSelected(rows => [...rows, { lineId: `combo-${Date.now()}-${++sequence}`, menuItemCode: x.code, description: x.description, salesPrice: x.price, plateNumber: plate, quantity: 1 }])}><Text>＋ Add</Text></TouchableOpacity></View>)}
       <Text style={s.title}>Set menu note</Text><TextInput multiline maxLength={500} value={itemRemarks} onChangeText={setItemRemarks} placeholder="Main item note…" style={s.input} />
-      <Text style={s.title}>Combo group note</Text><TextInput multiline maxLength={500} value={comboRmks} onChangeText={setComboRmks} placeholder="One note for this entire combo group…" style={s.input} />
+      <Text style={s.title}>Combo group note</Text><TextInput multiline maxLength={50} value={comboRmks} onChangeText={setComboRmks} placeholder="One group note (max 50 characters)…" style={s.input} />
       <Text style={s.hint}>Combo quantities are always 1. Combo prices are added to the set price.</Text>
     </ScrollView><View style={s.bottom}><Text style={s.title}>LKR {(qty * draft.salesPrice + comboTotal(selected)).toFixed(2)}</Text><TouchableOpacity onPress={save} style={[s.button, s.active]}><Text style={{ color: '#fff' }}>Save to cart</Text></TouchableOpacity></View>
   </SafeAreaView></Modal>;
