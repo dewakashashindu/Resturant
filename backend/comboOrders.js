@@ -112,7 +112,7 @@ async function writeComponents(context,sql,group,comboProNo,invoiceNo,metadata) 
     BEGIN RAISERROR('The combo note cannot be stored. Use supported characters within 50 bytes.',16,1); RETURN; END;
    INSERT INTO dbo.Tbl_AddRemovedComboItems
     (ComboProNo,SetMenuCode,ItemCode,Qty,SalesPrice,Tag,WhatGrid,UserID,TxndateTime,InvNo,PlateNo,Printed,CostPrice,lOCCODE,ComboRmks)
-   VALUES (@ComboProNo,@SetMenuCode,@ItemCode,@Qty,@SalesPrice,'C','C',@UserID,
+   VALUES (@ComboProNo,@SetMenuCode,@ItemCode,@Qty,@SalesPrice,'N','C',@UserID,
     DATEADD(MINUTE,330,GETUTCDATE()),@InvNo,@PlateNo,'N',@CostPrice,@LocCode,@ComboRmks)`);
  }
 }

@@ -1,25 +1,11 @@
-import { OperationalColors } from '../../constants/operationalTheme';
+import { ReadableText as Text, ReadableTextInput as TextInput } from '../../components/ReadableText';
+import { AppAlert } from '../../services/appAlert';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  AppState,
-  Alert,
-  BackHandler,
-  Image,
-  Modal,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, AppState, Alert, BackHandler, Image, Modal, ScrollView, StatusBar, StyleSheet, TouchableOpacity, TouchableWithoutFeedback, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../services/api';
 import { useAuthStore } from '../../services/authStore';
@@ -29,6 +15,11 @@ import { useOrderStore } from '../../services/orderStore';
 import { performLogout } from '../../services/sessionActions';
 import { useAppSettingsStore } from '../../services/appSettings';
 import { consumeCustomerPrompt } from '../../services/customerPromptStore';
+import BillPrintPreview from '../../components/BillPrintPreview';
+import { BillReceipt, validateBillReceipt } from '../../services/billReceipt';
+import { PrinterPreferences, readPrinterPreferences, validatePrinterPreferences } from '../../services/printerPreferences';
+import { androidPrinterAvailable, printAndroidBill } from '../../services/androidPrinter';
+
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type VoidPresetItem = {
@@ -75,8 +66,9 @@ export default function BillingScreen() {
   }>();
 
   const { width, height } = useWindowDimensions();
+  const { colors: OperationalColors, isDark } = useAuthTheme();
   const insets = useSafeAreaInsets();
-  const s = getDynamicStyles(width, height, insets.bottom);
+  const s = getDynamicStyles(width - insets.left - insets.right, height, insets.bottom, OperationalColors);
 
   // ── Zustand stores ─────────────────────────────────────────────────────────
   const cartItems = useCartStore((state) => state.cartItems);
@@ -293,6 +285,46 @@ export default function BillingScreen() {
 
   const [isSavingBillingChanges, setIsSavingBillingChanges] = useState(false);
   const billingSaveInFlightRef = useRef(false);
+  const [printBusy, setPrintBusy] = useState(false);
+  const [preparedPrint, setPreparedPrint] = useState<{bill:BillReceipt;preferences:PrinterPreferences}|null>(null);
+  const printInFlight = useRef(false);
+  const printFocused = useRef(false);
+  const printStateChanged = useRef(false);
+  printStateChanged.current = isBillChanged;
+  useFocusEffect(useCallback(()=>{ printFocused.current=true;return()=>{printFocused.current=false;setPreparedPrint(null);}; },[]));
+  const prepareBillPrint = async () => {
+    if(printInFlight.current)return;
+    if(isBillChanged){AppAlert.alert('Unsaved Changes','Please save your changes before printing this bill.');return;}
+    if(!androidPrinterAvailable()){AppAlert.alert('Android printer build required','Install the updated Android APK to print. This transport is not available on iOS or Expo Go.');return;}
+    const preferences=readPrinterPreferences();const error=validatePrinterPreferences(preferences);
+    if(error || (preferences.connection==='bluetooth'&&!preferences.bluetoothIdentifier)){
+      AppAlert.alert('Printer Settings',error||'Select and save a printer first.',[{text:'Cancel',style:'cancel'},{text:'Open Settings',onPress:()=>router.push('/Screens/printer-settings')}]);return;
+    }
+    printInFlight.current=true;setPrintBusy(true);
+    try {
+      const bill=await apiClient.fetchPrintSnapshot(String(tableName??tableNo??'').trim(),String(dbInvoiceNo??lastConfirmedOrder?.invoiceNo??routeInvoiceNo??'').trim());
+      validateBillReceipt(bill);
+      if(printFocused.current&&!printStateChanged.current)setPreparedPrint({bill,preferences});
+    } catch(error){if(printFocused.current)AppAlert.alert('Bill not ready',error instanceof Error?error.message:'Could not prepare the POS bill.');}
+    finally{printInFlight.current=false;setPrintBusy(false);}
+  };
+  const sendBillPrint = async () => {
+    if(printInFlight.current||!preparedPrint)return;
+    if(printStateChanged.current){setPreparedPrint(null);AppAlert.alert('Bill changed','Save your changes and prepare a new preview.');return;}
+    const job=preparedPrint;printInFlight.current=true;setPrintBusy(true);
+    try {
+      await printAndroidBill(job.preferences,job.bill,async()=>{
+        if(!printFocused.current||printStateChanged.current)throw new Error('Printing cancelled because the bill screen changed.');
+        const fresh=await apiClient.fetchPrintSnapshot(job.bill.tableNo,job.bill.invoiceNo);
+        validateBillReceipt(fresh);
+        if(!printFocused.current||printStateChanged.current)throw new Error('Printing cancelled because the bill screen changed.');
+        if(fresh.version!==job.bill.version)throw new Error('The POS bill changed. Close this preview and prepare it again. No print job was sent.');
+      });
+      if(printFocused.current){setPreparedPrint(null);AppAlert.alert('Data sent to printer','Check the receipt before printing again. The bill remains open and unchanged.');}
+    }catch(error){if(printFocused.current)AppAlert.alert('Print not completed',error instanceof Error?error.message:'Check the printer before retrying.');}
+    finally{printInFlight.current=false;setPrintBusy(false);}
+  };
+
   // A second tap while the first save is still running would fire a second set
   // of requests against the same invoice — exactly the concurrent pattern that
   // deadlocked SQL Server. The label also tells the steward that work is going.
@@ -492,7 +524,7 @@ export default function BillingScreen() {
     setBillIsOpen(false);
     setBillClosedNotice(message);
     const isDifferentBill = code === 'BILL_CHANGED';
-    Alert.alert(
+    AppAlert.alert(
       isDifferentBill ? 'Different bill on this table' : 'Bill already closed',
       message,
       [
@@ -581,7 +613,8 @@ export default function BillingScreen() {
   }, []);
 
   const openBillingRemarkModal = useCallback((item: any) => {
-    if (isConfirmedOpenItem(item)) { Alert.alert('Read-only item', 'Existing open items cannot be changed.'); return; }
+    if(printInFlight.current)return;
+    if (isConfirmedOpenItem(item)) { AppAlert.alert('Read-only item', 'Existing open items cannot be changed.'); return; }
     setBillingRemarkItemId(item.menuItemCode);
     setBillingRemarkItemName(item.menuItmDes ?? '');
     const existing = String(item.itemRemarks ?? '').trim();
@@ -1104,7 +1137,7 @@ export default function BillingScreen() {
 
 const goBack = useCallback(() => {
   if (isBillChanged) {
-    Alert.alert(
+    AppAlert.alert(
       'Unsaved Changes',
       'You have unsaved changes. Please save before going back.',
       [{ text: 'OK', style: 'default' }]
@@ -1214,7 +1247,7 @@ const goBack = useCallback(() => {
     const trimmedRemark = String(voidRemark || '').trim();
     const trimmedManager = String(managerName || '').trim();
     if (isTrueVoidReduction && (!trimmedRemark || !trimmedManager)) {
-      Alert.alert(
+      AppAlert.alert(
         'Validation Error',
         'Void Remark and Manager Username are required',
       );
@@ -1236,7 +1269,8 @@ const goBack = useCallback(() => {
   };
 
   const updateDisplayedQuantity = (menuItemCode: string, delta: number) => {
-    if (isConfirmedOpenItem({ menuItemCode })) { Alert.alert('Read-only item', 'Existing open items cannot be changed.'); return; }
+    if(printInFlight.current)return;
+    if (isConfirmedOpenItem({ menuItemCode })) { AppAlert.alert('Read-only item', 'Existing open items cannot be changed.'); return; }
     if (lastConfirmedOrder) {
       const currentItem = lastConfirmedOrder.items.find(
         (it) => it.menuItemCode === menuItemCode,
@@ -1359,7 +1393,7 @@ const goBack = useCallback(() => {
         );
 
         if (voidCandidateMissingMeta) {
-          Alert.alert(
+          AppAlert.alert(
             'Validation Error',
             'Void Remark and Manager Approval are required',
           );
@@ -1373,7 +1407,7 @@ const goBack = useCallback(() => {
 
         if (pendingEntries.length === 0 && voidCandidates.length === 0) {
           clearPendingChanges();
-          Alert.alert('Confirmed', 'No pending changes to save.');
+          AppAlert.alert('Confirmed', 'No pending changes to save.');
           return;
         }
 
@@ -1408,7 +1442,7 @@ const goBack = useCallback(() => {
 
         // ─── Guard: backend requires tableNo ─────────────────────────────
         if (!tNo) {
-          Alert.alert(
+          AppAlert.alert(
             'Missing Table',
             'Could not determine the table number. Please go back and reopen the bill.',
           );
@@ -1553,9 +1587,9 @@ const goBack = useCallback(() => {
           return next;
         });
         resetVoidState();
-        Alert.alert('Saved', 'Billing changes saved successfully.');
+        AppAlert.alert('Saved', 'Billing changes saved successfully.');
       } catch (error) {
-        Alert.alert(
+        AppAlert.alert(
           'Save failed',
           error instanceof Error
             ? error.message
@@ -1702,18 +1736,18 @@ const goBack = useCallback(() => {
       originalTableNoRef.current = '';
       return;
     }
-    
+
     // ✅ FIX: Don't reinitialize baseline if already set for this table
     const hasBaseline =
       originalTableNoRef.current === activeTableNo &&
       Object.keys(originalQuantitiesRef.current).length > 0;
     if (hasBaseline) return;
-    
+
     const sourceItems = lastConfirmedOrder?.items?.length
       ? lastConfirmedOrder.items
       : cartItems;
     if (!sourceItems.length) return;
-    
+
     originalQuantitiesRef.current = sourceItems.reduce<Record<string, number>>(
       (acc, item) => {
         acc[item.menuItemCode] = Number(item.quantity ?? 0) || 0;
@@ -1722,7 +1756,7 @@ const goBack = useCallback(() => {
       {},
     );
     originalTableNoRef.current = activeTableNo;
-    
+
     // ✅ FIX: Ensure changes flag is false when baseline is freshly set
     setBillingHasChanges(false);
   }, [activeTableNo, cartItems, lastConfirmedOrder?.items]);
@@ -1734,7 +1768,7 @@ const goBack = useCallback(() => {
  useEffect(() => {
   const handler = () => {
     if (isBillChanged) {
-      Alert.alert(
+      AppAlert.alert(
         'Unsaved Changes',
         'You have unsaved changes. Please save before going back.',
         [{ text: 'OK', style: 'default' }]
@@ -1753,12 +1787,12 @@ const goBack = useCallback(() => {
 
   // ── JSX ────────────────────────────────────────────────────────────────────
   return (
-    <View style={s.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={OperationalColors.header} />
+    <View style={[s.container,{paddingLeft:insets.left,paddingRight:insets.right}]}>
+      <StatusBar barStyle={isDark?'light-content':'dark-content'} backgroundColor={OperationalColors.canvas} />
 
       {/* HEADER */}
-      <View style={[s.header, { paddingTop: insets.top }]}>
-        <View pointerEvents="none" style={s.headerCircle} />
+      <View style={[s.header, { paddingTop: insets.top+18, minHeight: (height<500?78:104)+insets.top }]}>
+        <Text pointerEvents="none" style={{position:'absolute',top:insets.top+5,left:0,right:0,textAlign:'center',fontSize:7,letterSpacing:1.7,color:OperationalColors.muted}}>ORDER MANAGEMENT</Text>
         <View style={s.headerTopRow}>
           <TouchableOpacity
             style={s.backButton}
@@ -1792,7 +1826,7 @@ const goBack = useCallback(() => {
               onPress={handleNewOrder}
               style={s.newOrderButton}
             >
-              <Ionicons name="add" size={14} color={OperationalColors.primary} />
+              <Ionicons name="add" size={14} color={OperationalColors.onPrimary} />
               <Text style={s.newOrderButtonText}>New Order</Text>
             </TouchableOpacity>
           </View>
@@ -2006,8 +2040,9 @@ const goBack = useCallback(() => {
                 style={s.addMoreBtn}
                 activeOpacity={0.85}
                 onPress={() => {
+                  if (printInFlight.current) return;
                   if (!billIsOpen) {
-                    Alert.alert(
+                    AppAlert.alert(
                       'Bill closed',
                       'This bill was settled or voided at the cashier. Reopen the bill to add items.',
                     );
@@ -2133,30 +2168,36 @@ const goBack = useCallback(() => {
           ]}
           activeOpacity={isBillChanged && billIsOpen && !isSavingBillingChanges ? 0.85 : 1}
           onPress={handleSaveChanges}
-          disabled={!isBillChanged || !billIsOpen || isSavingBillingChanges}
+          disabled={!isBillChanged || !billIsOpen || isSavingBillingChanges || printBusy}
         >
           <Text style={[s.printText, { fontSize: isTablet ? 17 : 12 }]}>{footerButtonLabel}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Print Confirmation"
-          disabled={!billIsOpen || isSavingBillingChanges || isHydratingBill || isLoadingBillFromDb}
+          disabled={!billIsOpen || isSavingBillingChanges || isHydratingBill || isLoadingBillFromDb || printBusy}
           style={[s.printBtn, { flex: 1, backgroundColor: OperationalColors.primary },
-            (!billIsOpen || isSavingBillingChanges || isHydratingBill || isLoadingBillFromDb) && { opacity: 0.5 }]}
-          onPress={() => {
-            if (isBillChanged) {
-              Alert.alert('Unsaved Changes', 'Please save your changes before printing this bill.');
-              return;
-            }
-            Alert.alert('Print Confirmation',
-              'Printer connection and printing are not enabled yet. No print job will be sent, and this bill will remain unchanged.',
-              [{ text: 'Cancel', style: 'cancel' },
-                { text: 'Printer Settings', onPress: () => router.push('/Screens/printer-settings') }]);
-          }}>
-          <Text style={[s.printText, { fontSize: isTablet ? 17 : 12 }]}>Print Confirmation</Text>
+            (!billIsOpen || isSavingBillingChanges || isHydratingBill || isLoadingBillFromDb || printBusy) && { opacity: 0.5 }]}
+          onPress={prepareBillPrint}>
+          <Text style={[s.printText, { fontSize: isTablet ? 17 : 12 }]}>{printBusy?'Preparing / Printing…':'Print Confirmation'}</Text>
         </TouchableOpacity>
         </View>
       </View>
+
+      <Modal visible={preparedPrint!==null} transparent animationType="fade" onRequestClose={()=>{if(!printBusy)setPreparedPrint(null);}}>
+        <View style={{flex:1,backgroundColor:'rgba(40,30,20,0.55)',justifyContent:'center',alignItems:'center',padding:16}}>
+          <View accessibilityViewIsModal style={{backgroundColor:OperationalColors.canvas,borderRadius:18,padding:18,width:'100%',maxWidth:720,maxHeight:'92%'}}>
+            <Text style={{fontSize:20,fontWeight:'700',color:OperationalColors.primary}}>Print Confirmation</Text>
+            <ScrollView contentContainerStyle={{paddingBottom:12}}>
+              {preparedPrint&&<><Text style={{color:OperationalColors.muted,marginTop:10}}>{preparedPrint.preferences.printerName||'Saved printer'} · {preparedPrint.preferences.paper==='custom'?preparedPrint.preferences.customWidth:preparedPrint.preferences.paper} mm · 1 copy</Text>
+              <BillPrintPreview bill={preparedPrint.bill} preferences={preparedPrint.preferences}/></>}
+              <Text style={{color:OperationalColors.muted,lineHeight:20}}>Posted POS items only. Print does not save, settle or close this bill. Check the receipt before retrying an interrupted print.</Text>
+            </ScrollView>
+            <TouchableOpacity disabled={printBusy} onPress={sendBillPrint} style={{backgroundColor:OperationalColors.primary,padding:16,borderRadius:10,alignItems:'center',marginTop:12,opacity:printBusy?0.6:1}}><Text style={{color:'#fff',fontWeight:'700'}}>{printBusy?'Connecting / Printing…':'Confirm & Print'}</Text></TouchableOpacity>
+            <TouchableOpacity disabled={printBusy} onPress={()=>setPreparedPrint(null)} style={{padding:14,alignItems:'center'}}><Text style={{color:OperationalColors.primary}}>Cancel</Text></TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* VOID MODAL */}
       <Modal
@@ -2195,7 +2236,7 @@ const goBack = useCallback(() => {
                             : null,
                         ]}
                       >
-                        <TextInput
+                        <TextInput keyboardAppearance={isDark ? 'dark' : 'light'}
                           style={s.managerAuthInput}
                           placeholder="Enter Manager Username"
                           placeholderTextColor="rgba(0, 0, 0, 0.25)"
@@ -2226,7 +2267,7 @@ const goBack = useCallback(() => {
                             : null,
                         ]}
                       >
-                        <TextInput
+                        <TextInput keyboardAppearance={isDark ? 'dark' : 'light'}
                           style={s.managerAuthInput}
                           placeholder="Enter Password"
                           placeholderTextColor="rgba(0, 0, 0, 0.25)"
@@ -2400,7 +2441,7 @@ const goBack = useCallback(() => {
                       </Text>
                       <View style={s.textareaWrapperContainer}>
                         <View style={s.textAreaInputBox}>
-                          <TextInput
+                          <TextInput keyboardAppearance={isDark ? 'dark' : 'light'}
                             style={s.textAreaTextInput}
                             placeholder="Add Void Remark..."
                             placeholderTextColor="rgba(0, 0, 0, 0.25)"
@@ -2430,7 +2471,7 @@ const goBack = useCallback(() => {
                         onPress={() => setIsManagerAuthView(true)}
                       >
                         <View style={s.singleLineInputBoxWrapper}>
-                          <TextInput
+                          <TextInput keyboardAppearance={isDark ? 'dark' : 'light'}
                             style={s.singleLineInputField}
                             placeholder="Enter Manager Username"
                             placeholderTextColor="rgba(0, 0, 0, 0.25)"
@@ -2542,7 +2583,7 @@ const goBack = useCallback(() => {
                         </View>
                         <View style={s.remarkInputRow}>
                           <View style={s.remarkInputShell}>
-                            <TextInput
+                            <TextInput keyboardAppearance={isDark ? 'dark' : 'light'}
                               value={billingRemarkDraft}
                               onChangeText={setBillingRemarkDraft}
                               placeholder="Type custom remark"
@@ -2683,7 +2724,7 @@ const goBack = useCallback(() => {
                     s.managerAuthInputBox,
                     Boolean(customerEmail.trim()) && s.customerInputDisabled,
                   ]}>
-                    <TextInput
+                    <TextInput keyboardAppearance={isDark ? 'dark' : 'light'}
                       style={s.managerAuthInput}
                       placeholder={customerEmail.trim() ? 'Using email instead' : 'Enter phone number'}
                       placeholderTextColor="rgba(0, 0, 0, 0.25)"
@@ -2710,7 +2751,7 @@ const goBack = useCallback(() => {
                     s.managerAuthInputBox,
                     Boolean(customerPhone.trim()) && s.customerInputDisabled,
                   ]}>
-                    <TextInput
+                    <TextInput keyboardAppearance={isDark ? 'dark' : 'light'}
                       style={s.managerAuthInput}
                       placeholder={customerPhone.trim() ? 'Using phone instead' : 'Enter email address'}
                       placeholderTextColor="rgba(0, 0, 0, 0.25)"
@@ -2752,7 +2793,7 @@ const goBack = useCallback(() => {
                     ) : null}
                   </View>
                   <View style={s.managerAuthInputBox}>
-                    <TextInput
+                    <TextInput keyboardAppearance={isDark ? 'dark' : 'light'}
                       style={s.managerAuthInput}
                       placeholder="Enter customer name"
                       placeholderTextColor="rgba(0, 0, 0, 0.25)"
@@ -2804,12 +2845,12 @@ const goBack = useCallback(() => {
 }
 
 // ─── Dynamic Styles Factory ───────────────────────────────────────────────────
-function getDynamicStyles(width: number, height: number, bottomInset: number) {
+function getDynamicStyles(width: number, height: number, bottomInset: number, OperationalColors: AuthColors) {
   const isTablet = width >= 600;
   const isSmall = height < 700;
 
   const BASE_WIDTH = isTablet ? 768 : 375;
-  const scale = (size: number): number => (width / BASE_WIDTH) * size;
+  const scale = (size: number): number => Math.min(1.1, Math.max(0.85, width / BASE_WIDTH)) * size;
 
   const headerH = isTablet ? 220 : isSmall ? 80 : 150;
   const hPad = isTablet ? 40 : isSmall ? 12 : 16;
@@ -2996,15 +3037,7 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: OperationalColors.canvas },
 
-    header: {
-      height: scale(headerH),
-      paddingHorizontal: scale(hPad),
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      backgroundColor: OperationalColors.header,
-      overflow: 'hidden',
-    },
+
     // Shared large warm-taupe circle behind the brown operational header.
     headerCircle: {
       position: 'absolute',
@@ -3015,53 +3048,12 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
       right: scale(-60),
       backgroundColor: 'rgba(255,253,250,0.18)',
     },
-    headerTopRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      flex: 1,
-    },
-    backButton: {
-      width: scale(backBtnSize),
-      height: scale(backBtnSize),
-      borderRadius: scale(backBtnSize / 2),
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    backIcon: {
-      width: scale(backIconSize),
-      height: scale(backIconSize),
-      tintColor: OperationalColors.primary,
-    },
-    headerTitle: {
-      fontWeight: '500',
-      color: OperationalColors.primary,
-      textAlign: 'center',
-      flex: 1,
-      fontSize: scale(titleFs),
-    },
-    newOrderButton: {
-      minWidth: scale(96),
-      height: scale(newOrderBtnH),
-      paddingHorizontal: scale(newOrderBtnPadH),
-      borderRadius: newOrderBtnR,
-      backgroundColor: 'rgba(248,247,245,0.94)',
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: scale(6),
-      shadowColor: '#000',
-      shadowOpacity: 0.14,
-      shadowRadius: scale(8),
-      shadowOffset: { width: 0, height: scale(2) },
-      elevation: 2,
-    },
-    newOrderButtonText: {
-      color: OperationalColors.primary,
-      fontSize: scale(newOrderFs),
-      fontWeight: '700',
-      letterSpacing: 0.2,
-    },
+
+
+
+
+
+
 
     toastBanner: {
       position: 'absolute',
@@ -3087,28 +3079,11 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
       elevation: 3,
     },
 
-    fixedInfo: {
-      backgroundColor: OperationalColors.canvas,
-      paddingTop: scale(fixedInfoPadT),
-      paddingBottom: scale(fixedInfoPadB),
-      paddingHorizontal: scale(hPad),
-    },
-    logoContainer: { alignItems: 'center', marginBottom: scale(logoMB) },
-    logo: { width: scale(logoW), height: scale(logoH) },
-    tableNumber: {
-      fontWeight: '500',
-      color: OperationalColors.text,
-      textAlign: 'center',
-      marginBottom: scale(tableMB),
-      fontSize: scale(tableFs),
-    },
-    dateText: {
-      fontWeight: '300',
-      color: OperationalColors.text,
-      textAlign: 'center',
-      marginBottom: scale(dateMB),
-      fontSize: scale(dateFs),
-    },
+
+
+
+
+
 
     content: {
       flexGrow: 1,
@@ -3116,60 +3091,20 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
       paddingBottom: scale(contentPadB),
       paddingHorizontal: scale(hPad),
     },
-    billItemBlock: { marginBottom: scale(billItemMB) },
+
     itemRow: {
       flexDirection: 'row',
       alignItems: 'flex-start',
       marginBottom: scale(itemRowMB),
     },
-    itemName: {
-      fontWeight: '400',
-      color: OperationalColors.text,
-      flex: 1,
-      flexShrink: 1,
-      minWidth: 0,
-      marginRight: scale(itemNameMR),
-      fontSize: scale(itemFs),
-    },
+
     itemRightBlock: { flexShrink: 0, alignItems: 'flex-end' },
-    itemPrice: {
-      fontWeight: '400',
-      color: OperationalColors.text,
-      flexShrink: 0,
-      textAlign: 'right',
-      marginBottom: scale(itemPriceMB),
-      fontSize: scale(itemFs),
-    },
-    qtyPillLocked: {
-      backgroundColor: 'rgba(114,86,60,0.10)',
-      gap: scale(6),
-    },
-    qtyLockedTag: {
-      color: 'rgba(114,86,60,0.60)',
-      fontSize: scale(9.5),
-      fontWeight: '800',
-      letterSpacing: 0.4,
-    },
-    qtyPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: scale(qtyPillGap),
-    },
-    qtyText: {
-      fontWeight: '500',
-      color: OperationalColors.text,
-      minWidth: scale(qtyMinW),
-      textAlign: 'center',
-      fontSize: scale(qtyFs),
-    },
-    qtyBtn: {
-      width: scale(qtyBtnSize),
-      height: scale(qtyBtnSize),
-      borderRadius: scale(qtyBtnRadius),
-      backgroundColor: 'rgba(0,0,0,0.08)',
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
+
+
+
+
+
+
     inlineVoidActionBtn: {
       alignSelf: 'flex-end',
       marginTop: scale(inlineVoidMT),
@@ -3195,61 +3130,28 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
       textAlign: 'left',
       fontSize: scale(remarkTextFs),
     },
-    itemDivider: {
-      height: 1,
-      backgroundColor: 'rgba(0,0,0,0.10)',
-      marginTop: scale(itemDivMT),
-    },
+
     addMoreWrap: {
       marginTop: scale(addMoreMT),
       marginBottom: scale(addMoreMB),
     },
-    addMoreBtn: {
-      height: scale(addMoreH),
-      borderRadius: scale(addMoreRadius),
-      borderWidth: addMoreBW,
-      borderColor: OperationalColors.primary,
-      backgroundColor: 'transparent',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    addMoreText: {
-      color: OperationalColors.primary,
-      fontSize: scale(addMoreFs),
-      fontWeight: '700',
-    },
 
-    footer: {
-      backgroundColor: OperationalColors.canvas,
-      paddingTop: scale(footerPadT),
-      paddingBottom: scale(footerPadB) + bottomInset,
-      paddingHorizontal: scale(hPad),
-    },
-    topDivider: {
-      height: 1,
-      backgroundColor: 'rgba(0,0,0,0.15)',
-      marginBottom: scale(dividerMB),
-    },
+
+
+
+
     totalRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
       marginTop: scale(totalMT),
     },
-    totalLabel: { fontWeight: '500', color: OperationalColors.text, fontSize: scale(totalFs) },
-    totalValue: { fontWeight: '500', color: OperationalColors.text, fontSize: scale(totalFs) },
+
+
     netTotalLabel: { fontWeight: '700', color: OperationalColors.primary, fontSize: scale(netTotalFs) },
     netTotalValue: { fontWeight: '700', color: OperationalColors.primary, fontSize: scale(netTotalFs) },
-    printBtn: {
-      height: scale(printBtnH),
-      borderRadius: scale(printBtnRadius),
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: scale(printBtnGap),
-      marginTop: scale(12),
-    },
-    printText: { color: OperationalColors.onPrimary, fontWeight: '700', fontSize: scale(printFs) },
+
+
 
     loadingOverlay: {
       ...StyleSheet.absoluteFillObject,
@@ -3356,44 +3258,13 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
     voidCardFooter: { paddingTop: scale(voidFooterPT) },
 
     managerAuthCardBody: { flex: 1, paddingTop: scale(4) },
-    managerAuthHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: scale(managerHdrMB),
-    },
-    managerAuthTitle: {
-      flex: 1,
-      color: OperationalColors.text,
-      fontSize: scale(managerTitleFs),
-      fontWeight: '600',
-    },
+
+
     managerAuthFieldGroup: { marginBottom: scale(managerFieldMB) },
-    managerAuthLabel: {
-      opacity: 0.75,
-      color: 'rgba(0, 0, 0, 0.80)',
-      fontSize: scale(managerLabelFs),
-      fontWeight: '500',
-      marginBottom: scale(managerLabelMB),
-    },
-    managerAuthInputBox: {
-      width: '100%',
-      height: scale(managerInputH),
-      borderRadius: scale(managerInputR),
-      borderWidth: managerInputBW,
-      borderColor: OperationalColors.primary,
-      paddingHorizontal: scale(managerInputPH),
-      justifyContent: 'center',
-    },
+
+
     managerAuthInputBoxError: { borderColor: '#FF4D4D' },
-    managerAuthInput: {
-      flex: 1,
-      color: 'black',
-      fontSize: scale(managerInputFs),
-      fontWeight: '500',
-      padding: 0,
-      margin: 0,
-    },
+
     managerAuthErrorText: {
       marginTop: scale(managerErrMT),
       color: '#FF4D4D',
@@ -3407,16 +3278,7 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
 
     // ── Customer details (header button + popup) ───────────────────────────
     headerActions: { flexDirection: 'row', alignItems: 'center', gap: scale(6) },
-    customerButton: {
-      width: scale(34),
-      height: scale(newOrderBtnH),
-      borderRadius: scale(8),
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: 'rgba(107,80,56,0.10)',
-      borderWidth: 1,
-      borderColor: 'rgba(107,80,56,0.22)',
-    },
+
     customerButtonDot: {
       position: 'absolute',
       top: -3,
@@ -3428,36 +3290,9 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
       borderWidth: 2,
       borderColor: OperationalColors.header,
     },
-    customerCard: {
-      width: '90%',
-      maxWidth: scale(460),
-      borderRadius: scale(16),
-      backgroundColor: OperationalColors.canvas,
-      padding: scale(16),
-      elevation: 18,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: scale(10) },
-      shadowOpacity: 0.22,
-      shadowRadius: scale(22),
-    },
-    customerTableStrip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: scale(5),
-      paddingVertical: scale(5),
-      borderRadius: scale(7),
-      backgroundColor: OperationalColors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: OperationalColors.border,
-      marginBottom: scale(12),
-    },
-    customerTableStripText: {
-      color: OperationalColors.primary,
-      fontSize: scale(10),
-      fontWeight: '700',
-      letterSpacing: 0.4,
-    },
+
+
+
     customerInputDisabled: { opacity: 0.45, borderColor: OperationalColors.border },
     customerOrRow: { flexDirection: 'row', alignItems: 'center', gap: scale(8), marginBottom: scale(10) },
     customerOrLine: { flex: 1, height: 1, backgroundColor: OperationalColors.border },
@@ -3509,44 +3344,12 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
       flexShrink: 1,
       marginBottom: 0,       // dateText carries a bottom margin — not here
     },
-    customerHint: {
-      marginTop: scale(4),
-      color: OperationalColors.muted,
-      fontSize: scale(9),
-      fontWeight: '500',
-    },
-    customerFooter: {
-      flexDirection: 'row',
-      gap: scale(9),
-      marginTop: scale(16),
-    },
-    customerSkipButton: {
-      flex: 1,
-      height: scale(40),
-      borderRadius: scale(9),
-      borderWidth: 1,
-      borderColor: OperationalColors.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    customerSkipText: {
-      color: OperationalColors.primary,
-      fontSize: scale(12),
-      fontWeight: '700',
-    },
-    customerSaveButton: {
-      flex: 1,
-      height: scale(40),
-      borderRadius: scale(9),
-      backgroundColor: OperationalColors.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    customerSaveText: {
-      color: OperationalColors.onPrimary,
-      fontSize: scale(12),
-      fontWeight: '700',
-    },
+
+
+
+
+
+
 
     presetListCardBody: { flex: 1, paddingTop: scale(4) },
     presetListHeaderRow: {
@@ -3890,19 +3693,55 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
       marginBottom: scale(4),
       paddingHorizontal: scale(4),
     },
-    billingSectionHeaderText: {
-      fontSize: scale(14),
-      fontWeight: '700',
-      color: OperationalColors.primary,
-      letterSpacing: 1.2,
-      textTransform: 'uppercase',
-      marginRight: scale(8),
-      flexShrink: 0,
-    },
-    billingSectionHeaderLine: {
-      flex: 1,
-      height: 3,
-      backgroundColor: 'rgba(114,86,60,0.12)',
+
+
+    ...{
+      header: { backgroundColor:OperationalColors.canvas,paddingHorizontal:width<360?18:25,paddingBottom:20,borderBottomWidth:1,borderColor:OperationalColors.border,justifyContent:'center' as const },
+      headerTopRow: { flexDirection:'row' as const,alignItems:'center' as const,justifyContent:'space-between' as const,gap:8 },
+      headerTitle: { flex:1,textAlign:'center' as const,fontSize:24,letterSpacing:-0.9,fontWeight:'700' as const,color:OperationalColors.text },
+      backButton: { width:40,minHeight:44,borderRadius:12,borderWidth:1,borderColor:OperationalColors.border,backgroundColor:OperationalColors.surface,alignItems:'center' as const,justifyContent:'center' as const },
+      backIcon: { width:25,height:25,tintColor:OperationalColors.primary },
+      newOrderButton: { minHeight:38,paddingHorizontal:10,borderRadius:10,backgroundColor:OperationalColors.primary,flexDirection:'row' as const,alignItems:'center' as const,justifyContent:'center' as const,gap:4 },
+      newOrderButtonText: { fontSize:9,fontWeight:'600' as const,color:OperationalColors.onPrimary },
+      customerButton: { width:34,minHeight:38,borderWidth:1,borderColor:OperationalColors.border,borderRadius:10,backgroundColor:OperationalColors.surface,alignItems:'center' as const,justifyContent:'center' as const },
+      fixedInfo: { paddingTop:22,paddingBottom:24,paddingHorizontal:25,backgroundColor:OperationalColors.canvas },
+      logoContainer: { alignItems:'center' as const,marginBottom:16 },
+      logo: { width:48,height:67 },
+      tableNumber: { fontSize:23,fontWeight:'700' as const,letterSpacing:-0.7,color:OperationalColors.text,textAlign:'center' as const,marginBottom:9 },
+      dateText: { fontSize:10,color:OperationalColors.muted,textAlign:'center' as const,marginTop:12 },
+      billItemBlock: { backgroundColor:OperationalColors.surface,borderWidth:1,borderColor:OperationalColors.border,borderRadius:12,padding:15,marginBottom:10 },
+      itemName: { flex:1,flexShrink:1,minWidth:0,marginRight:12,fontSize:13,fontWeight:'600' as const,color:OperationalColors.text },
+      itemPrice: { fontSize:12,fontWeight:'600' as const,color:OperationalColors.text,marginBottom:9,textAlign:'right' as const },
+      qtyPill: { flexDirection:'row' as const,alignItems:'center' as const,gap:7,backgroundColor:OperationalColors.canvas,borderWidth:1,borderColor:OperationalColors.border,borderRadius:8,padding:2 },
+      qtyBtn: { width:30,minHeight:32,borderRadius:6,backgroundColor:OperationalColors.surfaceAlt,alignItems:'center' as const,justifyContent:'center' as const },
+      qtyText: { color:OperationalColors.text,fontSize:11,fontWeight:'600' as const,minWidth:18,textAlign:'center' as const },
+      qtyLockedTag: { color:OperationalColors.muted,fontSize:9,fontWeight:'600' as const },
+      qtyPillLocked: { backgroundColor:OperationalColors.surfaceAlt },
+      itemDivider: { height:0 },
+      addMoreBtn: { minHeight:44,borderRadius:10,borderWidth:1,borderStyle:'dashed' as const,borderColor:OperationalColors.border,backgroundColor:OperationalColors.surfaceAlt,alignItems:'center' as const,justifyContent:'center' as const },
+      addMoreText: { color:OperationalColors.primary,fontSize:11,fontWeight:'600' as const },
+      footer: { paddingHorizontal:width<360?18:25,paddingTop:15,paddingBottom:14+bottomInset,backgroundColor:OperationalColors.surface,borderTopWidth:1,borderColor:OperationalColors.border },
+      topDivider: { height:0,marginBottom:0 },
+      totalLabel: { fontSize:11,color:OperationalColors.muted,fontWeight:'500' as const },
+      totalValue: { fontSize:22,letterSpacing:-0.7,color:OperationalColors.text,fontWeight:'600' as const },
+      printBtn: { minHeight:46,borderRadius:10,marginTop:14,padding:10,alignItems:'center' as const,justifyContent:'center' as const,flexDirection:'row' as const },
+      printText: { fontSize:12,fontWeight:'600' as const,color:OperationalColors.onPrimary,textAlign:'center' as const },
+      billingSectionHeaderText: { color:OperationalColors.primary,fontSize:9,letterSpacing:1.6,fontWeight:'600' as const,flexShrink:1 },
+      billingSectionHeaderLine: { flex:1,height:1,backgroundColor:OperationalColors.border },
+      customerCard: { width:'90%' as const,maxWidth:430,maxHeight:'90%' as const,borderRadius:23,padding:25,backgroundColor:OperationalColors.surface,borderWidth:1,borderColor:OperationalColors.border },
+      managerAuthTitle: { fontSize:23,letterSpacing:-0.8,color:OperationalColors.text,fontWeight:'700' as const,flexShrink:1 },
+      managerAuthHeaderRow: { flexDirection:'row' as const,alignItems:'center' as const,justifyContent:'space-between' as const,gap:15,marginBottom:20 },
+      managerAuthLabel: { fontSize:11,fontWeight:'600' as const,color:OperationalColors.text,marginBottom:8 },
+      managerAuthInputBox: { minHeight:46,backgroundColor:OperationalColors.canvas,borderWidth:1,borderColor:OperationalColors.border,borderRadius:10,paddingHorizontal:13,justifyContent:'center' as const },
+      managerAuthInput: { minHeight:44,fontSize:13,color:OperationalColors.text,paddingVertical:10 },
+      customerTableStrip: { backgroundColor:OperationalColors.surfaceAlt,padding:9,borderRadius:8,flexDirection:'row' as const,alignItems:'center' as const,justifyContent:'center' as const,gap:5,marginBottom:18 },
+      customerTableStripText: { fontSize:9,color:OperationalColors.primary,fontWeight:'600' as const },
+      customerHint: { color:OperationalColors.muted,fontSize:9,lineHeight:16,marginTop:7,marginBottom:12 },
+      customerFooter: { flexDirection:'row' as const,gap:10,marginTop:22 },
+      customerSkipButton: { flex:1,minHeight:44,borderWidth:1,borderColor:OperationalColors.border,borderRadius:10,alignItems:'center' as const,justifyContent:'center' as const,padding:12 },
+      customerSaveButton: { flex:1,minHeight:44,borderRadius:10,backgroundColor:OperationalColors.primary,alignItems:'center' as const,justifyContent:'center' as const,padding:12 },
+      customerSkipText: { color:OperationalColors.primary,fontSize:11,fontWeight:'600' as const },
+      customerSaveText: { color:OperationalColors.onPrimary,fontSize:11,fontWeight:'600' as const },
     },
   });
 }

@@ -1,3 +1,4 @@
+import { AppAlert } from '../../services/appAlert';
 import { useOpenItemEditor } from '../../services/openItemEditor';
 import { ComboSelection, comboTotal } from '../../services/setMenu';
 import { useSetMenuEditor } from '../../services/setMenuEditor';
@@ -700,7 +701,7 @@ const ReadyToEatScreen = () => {
   const confirmCustomerOrder = async () => {
     if (confirmInFlightRef.current || confirmingOrder) return;
     if (!diningSession) {
-      Alert.alert('Table session missing', 'Please select the table again before confirming this order.');
+      AppAlert.alert('Table session missing', 'Please select the table again before confirming this order.');
       return;
     }
 
@@ -728,7 +729,7 @@ const ReadyToEatScreen = () => {
       .filter((item) => item.quantity > 0);
 
     if (itemsToConfirm.length === 0) {
-      Alert.alert('No new items', 'Add at least one new item before confirming this order.');
+      AppAlert.alert('No new items', 'Add at least one new item before confirming this order.');
       return;
     }
 
@@ -776,7 +777,7 @@ const ReadyToEatScreen = () => {
 
       const result = await apiClient.confirmCart(payload as any);
       if (!result.ok && !result.data?.ok) {
-        Alert.alert('Order not confirmed', result.data?.message || 'Unable to save this order. Please try again.');
+        AppAlert.alert('Order not confirmed', result.data?.message || 'Unable to save this order. Please try again.');
         return;
       }
 
@@ -787,7 +788,7 @@ const ReadyToEatScreen = () => {
         existingInvoiceNo,
       ).trim();
       if (!invoiceNo) {
-        Alert.alert('Order not confirmed', 'The server did not return an invoice number. Please try again.');
+        AppAlert.alert('Order not confirmed', 'The server did not return an invoice number. Please try again.');
         return;
       }
 
@@ -809,7 +810,7 @@ const ReadyToEatScreen = () => {
       router.replace('/menu/menu_welcome');
     } catch (error) {
       console.log('[MenuCart] customer confirmation failed', error);
-      Alert.alert('Order not confirmed', 'Unable to save this order. Please check the connection and try again.');
+      AppAlert.alert('Order not confirmed', 'Unable to save this order. Please check the connection and try again.');
     } finally {
       confirmInFlightRef.current = false;
       setConfirmingOrder(false);

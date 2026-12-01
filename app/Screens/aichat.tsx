@@ -1,11 +1,11 @@
+import { ReadableText as Text, ReadableTextInput as TextInput } from '../../components/ReadableText';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
 import { OperationalColors } from '../../constants/operationalTheme';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
-import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView,
-  StyleSheet, Text, TextInput, TouchableOpacity, View
-} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { apiClient, ChartDataPoint, ReportResponse } from '../../services/api';
 
 // ─── TYPES ────────────────────────────────────────────────────────────────────
@@ -41,6 +41,9 @@ const fmtLKR = (v: number) =>
 
 // ─── SCORE RING ───────────────────────────────────────────────────────────────
 function ScoreRing({ score, label }: { score: number; label: string }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const s = create_s(OperationalColors);
+
   const color = score >= 75 ? '#16a34a' : score >= 50 ? '#d97706' : '#dc2626';
   return (
     <View style={s.scoreWrap}>
@@ -57,6 +60,9 @@ function ScoreRing({ score, label }: { score: number; label: string }) {
 function MetricCard({ label, value, trend, trendNote }: {
   label: string; value: string; trend: string; trendNote: string;
 }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const s = create_s(OperationalColors);
+
   return (
     <View style={s.metricCard}>
       <Text style={s.metricLabel}>{label}</Text>
@@ -70,6 +76,9 @@ function MetricCard({ label, value, trend, trendNote }: {
 
 // ─── CHART ────────────────────────────────────────────────────────────────────
 function DynamicChart({ data, type, title }: { data: ChartDataPoint[]; type: string; title: string }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const s = create_s(OperationalColors);
+
   if (!data?.length) return null;
   const max   = Math.max(...data.map(d => d.value), 1);
   const total = data.reduce((a, b) => a + b.value, 0) || 1;
@@ -124,6 +133,9 @@ function DynamicChart({ data, type, title }: { data: ChartDataPoint[]; type: str
 function HighlightCard({ icon, title, detail, type }: {
   icon: string; title: string; detail: string; type: string;
 }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const s = create_s(OperationalColors);
+
   const borderColor = type === 'positive' ? '#86efac' : type === 'critical' ? '#fca5a5' : '#fde68a';
   const bgColor     = type === 'positive' ? '#f0fdf4' : type === 'critical' ? '#fef2f2' : '#FFFBEB';
   return (
@@ -141,6 +153,9 @@ function HighlightCard({ icon, title, detail, type }: {
 function SuggestionCard({ priority, action, why, impact }: {
   priority: string; action: string; why: string; impact: string;
 }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const s = create_s(OperationalColors);
+
   const pStyle = PRIORITY_STYLE[priority] || PRIORITY_STYLE.LOW;
   return (
     <View style={s.suggCard}>
@@ -158,6 +173,9 @@ function SuggestionCard({ priority, action, why, impact }: {
 
 // ─── NEXT-BEST-ACTION CHIPS ───────────────────────────────────────────────────
 function NBAStrip({ actions, onTap }: { actions: string[]; onTap: (q: string) => void }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const s = create_s(OperationalColors);
+
   if (!actions?.length) return null;
   return (
     <View style={s.nbaWrap}>
@@ -177,6 +195,9 @@ function NBAStrip({ actions, onTap }: { actions: string[]; onTap: (q: string) =>
 
 // ─── FULL RESULT COMPONENT ────────────────────────────────────────────────────
 function DeepResult({ data, onNBA }: { data: ReportResponse & { _q: string }; onNBA: (q: string) => void }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const s = create_s(OperationalColors);
+
   const { analysis } = data;
   if (!analysis) return (
     <View style={s.resultBox}>
@@ -277,6 +298,9 @@ function DeepResult({ data, onNBA }: { data: ReportResponse & { _q: string }; on
 
 // ─── LOADING CARD ─────────────────────────────────────────────────────────────
 function LoadingCard({ phase, elapsed }: { phase: string; elapsed: number }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const s = create_s(OperationalColors);
+
   return (
     <View style={s.loadingBubble}>
       <ActivityIndicator size="small" color={OperationalColors.primary} />
@@ -288,6 +312,9 @@ function LoadingCard({ phase, elapsed }: { phase: string; elapsed: number }) {
 
 // ─── MIC ICON SVG-STYLE (pure RN) ────────────────────────────────────────────
 function MicIcon({ active }: { active: boolean }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const micS = create_micS(OperationalColors);
+
   return (
     <View style={[micS.wrapper, active && micS.wrapperActive]}>
       <View style={[micS.body, active && micS.bodyActive]} />
@@ -304,7 +331,7 @@ function MicIcon({ active }: { active: boolean }) {
   );
 }
 
-const micS = StyleSheet.create({
+const create_micS = (OperationalColors: AuthColors) => StyleSheet.create({
   wrapper:      { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   wrapperActive: {},
   body:         { width: 8, height: 11, borderRadius: 4, backgroundColor: OperationalColors.muted, position: 'absolute', top: 0 },
@@ -321,6 +348,9 @@ const micS = StyleSheet.create({
 
 // ─── SEND ICON ────────────────────────────────────────────────────────────────
 function SendIcon() {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const sendS = create_sendS(OperationalColors);
+
   return (
     <View style={sendS.wrapper}>
       <View style={sendS.arrowHead} />
@@ -329,7 +359,7 @@ function SendIcon() {
   );
 }
 
-const sendS = StyleSheet.create({
+const create_sendS = (OperationalColors: AuthColors) => StyleSheet.create({
   wrapper:   { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   arrowHead: {
     width: 0, height: 0,
@@ -372,6 +402,9 @@ const PHASES = ['Generating query...', 'Fetching data...', 'Analyzing deeply...'
 
 // ─── APP ──────────────────────────────────────────────────────────────────────
 export default function AiChat() {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const s = create_s(OperationalColors);
+
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText]  = useState('');
   const [busy, setBusy]  = useState(false);
@@ -434,11 +467,11 @@ export default function AiChat() {
   const canSend = !!text.trim() && !busy;
 
   return (
-    <KeyboardAvoidingView
+    <SafeAreaView edges={['top','left','right','bottom']} style={s.container}><KeyboardAvoidingView
       style={s.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <StatusBar style="dark" />
+      <StatusBar style={appearanceIsDark ? 'light' : 'dark'} />
 
       {/* HEADER */}
       <View style={s.header}>
@@ -463,7 +496,7 @@ export default function AiChat() {
         {/* EMPTY STATE */}
         {msgs.length === 0 && (
           <View style={s.emptyState}>
-            <Text style={s.emptyEmoji}>🍽️</Text>
+            <Text style={s.emptyEmoji}>✦</Text>
             <Text style={s.emptyTitle}>Ask your AI analyst</Text>
             <Text style={s.emptyHint}>Type, speak, or tap a quick question below</Text>
             <View style={s.quickGrid}>
@@ -522,7 +555,7 @@ export default function AiChat() {
         </TouchableOpacity>
 
         {/* TEXT INPUT */}
-        <TextInput
+        <TextInput keyboardAppearance={appearanceIsDark ? 'dark' : 'light'}
           style={[s.input, listening && s.inputListening]}
           placeholder={listening ? 'Listening...' : 'Ask about your restaurant...'}
           placeholderTextColor={listening ? '#dc2626' : OperationalColors.disabled}
@@ -549,55 +582,39 @@ export default function AiChat() {
         </TouchableOpacity>
 
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardAvoidingView></SafeAreaView>
   );
 }
 
 // ─── STYLES ───────────────────────────────────────────────────────────────────
-const s = StyleSheet.create({
+const create_s = (OperationalColors: AuthColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: OperationalColors.canvas },
 
   // Header
-  header: {
-    paddingTop: 56, paddingBottom: 14, paddingHorizontal: 18,
-    backgroundColor: OperationalColors.canvas,
-    borderBottomWidth: 1, borderColor: OperationalColors.border,
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end',
-  },
-  title:    { fontSize: 20, fontWeight: '800', color: OperationalColors.text, letterSpacing: -0.3 },
-  subtitle: { fontSize: 12, color: OperationalColors.disabled, marginTop: 1 },
+  header: {paddingTop:18,paddingBottom:22,paddingHorizontal:25,backgroundColor:OperationalColors.canvas,borderBottomWidth:1,borderColor:OperationalColors.border,flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:12},
+  title:    {fontSize:27,fontWeight:'700',letterSpacing:-1,color:OperationalColors.text},
+  subtitle: {fontSize:11,color:OperationalColors.muted,marginTop:7},
   clearBtn: { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: OperationalColors.surfaceAlt, borderRadius: 8 },
   clearTxt: { fontSize: 12, color: OperationalColors.muted, fontWeight: '500' },
 
-  scroll: { flex: 1, paddingHorizontal: 14, paddingTop: 14 },
+  scroll: {flex:1,paddingHorizontal:25,paddingTop:20},
 
   // Empty state
-  emptyState: { alignItems: 'center', marginTop: 40, gap: 8 },
-  emptyEmoji: { fontSize: 40, marginBottom: 4 },
-  emptyTitle: { fontSize: 18, fontWeight: '700', color: OperationalColors.text },
-  emptyHint:  { fontSize: 13, color: OperationalColors.muted, textAlign: 'center' },
+  emptyState: {alignItems:'flex-start',marginTop:27,gap:12},
+  emptyEmoji: {fontSize:29,marginBottom:8,color:OperationalColors.primary,backgroundColor:OperationalColors.surfaceAlt,padding:13,borderRadius:16},
+  emptyTitle: {fontSize:24,fontWeight:'700',letterSpacing:-0.7,color:OperationalColors.text},
+  emptyHint:  {fontSize:12,lineHeight:20,color:OperationalColors.muted},
   quickGrid:  { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginTop: 16 },
-  quickBtn:   {
-    backgroundColor: OperationalColors.canvas, borderRadius: 12,
-    paddingHorizontal: 16, paddingVertical: 10,
-    borderWidth: 1, borderColor: OperationalColors.border,
-    elevation: 1, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 4, shadowOffset: { width: 0, height: 1 },
-  },
-  quickBtnTxt: { fontSize: 13, fontWeight: '600', color: OperationalColors.text },
+  quickBtn:   {backgroundColor:OperationalColors.surface,borderRadius:10,paddingHorizontal:14,paddingVertical:13,borderWidth:1,borderColor:OperationalColors.border,minHeight:44},
+  quickBtnTxt: {fontSize:11,color:OperationalColors.text,fontWeight:'500'},
 
   // Messages
-  userBubble: {
-    alignSelf: 'flex-end',
-    backgroundColor: OperationalColors.primary,
-    borderRadius: 16, borderBottomRightRadius: 3,
-    paddingHorizontal: 14, paddingVertical: 10,
-    marginBottom: 12, maxWidth: '82%',
-  },
-  userTxt: { color: OperationalColors.onPrimary, fontSize: 14, lineHeight: 20 },
+  userBubble: {alignSelf:'flex-end',backgroundColor:OperationalColors.surfaceAlt,borderWidth:1,borderColor:OperationalColors.border,borderRadius:15,padding:16,marginBottom:15,maxWidth:'88%'},
+  userTxt: {fontSize:13,lineHeight:21,color:OperationalColors.text},
 
   loadingBubble: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: OperationalColors.canvas, borderRadius: 12,
+    backgroundColor: OperationalColors.surface, borderRadius: 12,
     padding: 14, marginBottom: 12,
     borderWidth: 1, borderColor: OperationalColors.border,
   },
@@ -617,7 +634,7 @@ const s = StyleSheet.create({
   resultBox: {
     backgroundColor: OperationalColors.canvas, borderRadius: 16,
     padding: 16, borderWidth: 1, borderColor: OperationalColors.border,
-    elevation: 1, shadowColor: '#000', shadowOpacity: 0.04,
+    elevation: 0, shadowColor: '#000', shadowOpacity: 0,
     shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
   },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, marginBottom: 4 },
@@ -643,7 +660,7 @@ const s = StyleSheet.create({
   sectionTitle: { fontSize: 10, fontWeight: '700', color: OperationalColors.disabled, letterSpacing: 1, marginBottom: 10 },
 
   // Metrics
-  metricCard:  { backgroundColor: OperationalColors.canvas, borderRadius: 10, padding: 12, minWidth: 110, borderWidth: 1, borderColor: OperationalColors.border },
+  metricCard:  { backgroundColor: OperationalColors.surface, borderRadius: 16, padding: 12, minWidth: 110, borderWidth: 1, borderColor: OperationalColors.border },
   metricLabel: { fontSize: 11, color: OperationalColors.muted, marginBottom: 4 },
   metricValue: { fontSize: 16, fontWeight: '800', color: OperationalColors.text, marginBottom: 2 },
   metricTrend: { fontSize: 11, fontWeight: '500' },
@@ -661,13 +678,13 @@ const s = StyleSheet.create({
   barFill:     { height: 7, borderRadius: 4 },
 
   // Highlights
-  highlightCard:   { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderRadius: 10, padding: 10, borderLeftWidth: 3 },
+  highlightCard:   { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderRadius: 16, padding: 10, borderLeftWidth: 3 },
   highlightIcon:   { fontSize: 16, lineHeight: 22 },
   highlightTitle:  { fontSize: 13, fontWeight: '700', color: OperationalColors.text, marginBottom: 2 },
   highlightDetail: { fontSize: 12, color: OperationalColors.muted, lineHeight: 18 },
 
   // Suggestions
-  suggCard:      { backgroundColor: OperationalColors.canvas, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: OperationalColors.border },
+  suggCard:      { backgroundColor: OperationalColors.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: OperationalColors.border },
   suggHeader:    { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   priorityBadge: { borderRadius: 4, paddingHorizontal: 7, paddingVertical: 2 },
   priorityText:  { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
@@ -693,10 +710,10 @@ const s = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: OperationalColors.border,
     shadowColor: '#000',
-    shadowOpacity: 0.06,
+    shadowOpacity: 0,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: -2 },
-    elevation: 8,
+    elevation: 0,
   },
 
   // ── MIC BUTTON ──────────────────────────────────────────────────────────────
@@ -706,14 +723,14 @@ const s = StyleSheet.create({
     borderWidth: 1.5, borderColor: OperationalColors.border,
     alignItems: 'center', justifyContent: 'center',
     overflow: 'visible',
-    shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    shadowColor: '#000', shadowOpacity: 0, shadowRadius: 4, shadowOffset: { width: 0, height: 2 },
+    elevation: 0,
   },
   micBtnActive: {
     backgroundColor: '#ef4444',
     borderColor: '#dc2626',
-    shadowColor: '#ef4444', shadowOpacity: 0.4, shadowRadius: 10, shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    shadowColor: '#ef4444', shadowOpacity: 0, shadowRadius: 10, shadowOffset: { width: 0, height: 4 },
+    elevation: 0,
   },
   micGlowRing: {
     position: 'absolute',
@@ -735,7 +752,7 @@ const s = StyleSheet.create({
   // ── TEXT INPUT ──────────────────────────────────────────────────────────────
   input: {
     flex: 1,
-    backgroundColor: OperationalColors.canvas,
+    backgroundColor: OperationalColors.surface,
     borderRadius: 14,
     paddingHorizontal: 14, paddingVertical: 11,
     fontSize: 14, color: OperationalColors.text,
@@ -753,8 +770,8 @@ const s = StyleSheet.create({
     backgroundColor: OperationalColors.primary,
     alignItems: 'center', justifyContent: 'center',
     overflow: 'hidden',
-    shadowColor: OperationalColors.primary, shadowOpacity: 0.45, shadowRadius: 8, shadowOffset: { width: 0, height: 4 },
-    elevation: 5,
+    shadowColor: OperationalColors.primary, shadowOpacity: 0, shadowRadius: 8, shadowOffset: { width: 0, height: 4 },
+    elevation: 0,
   },
   sendBtnDisabled: {
     backgroundColor: '#93c5fd',
@@ -770,3 +787,6 @@ const s = StyleSheet.create({
     transform: [{ rotate: '-30deg' }],
   },
 });
+const micS = create_micS(OperationalColors);
+const sendS = create_sendS(OperationalColors);
+const s = create_s(OperationalColors);

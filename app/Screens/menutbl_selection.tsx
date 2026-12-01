@@ -1,4 +1,7 @@
-import { OperationalColors } from '../../constants/operationalTheme';
+import { AppAlert } from '../../services/appAlert';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
+import { ReadableText as Text } from '../../components/ReadableText';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { apiClient } from '../../services/api';
@@ -8,11 +11,10 @@ import {
   Alert,
   Dimensions,
   FlatList,
+  ScrollView,
   Modal,
-  SafeAreaView,
   StatusBar,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
   useWindowDimensions,
@@ -46,10 +48,10 @@ const BASE_HEIGHT = 844;
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-const scaleW = (size: number) => (SCREEN_WIDTH / BASE_WIDTH) * size;
-const scaleH = (size: number) => (SCREEN_HEIGHT / BASE_HEIGHT) * size;
+const scaleW = (size: number) => Math.min(1.1, Math.max(0.9, SCREEN_WIDTH / BASE_WIDTH)) * size;
+const scaleH = (size: number) => Math.min(1.1, Math.max(0.9, SCREEN_HEIGHT / BASE_HEIGHT)) * size;
 const scaleFont = (size: number) => {
-  const scale = SCREEN_WIDTH / BASE_WIDTH;
+  const scale = Math.min(1.1, Math.max(0.9, SCREEN_WIDTH / BASE_WIDTH));
   const newSize = size * scale;
   return Math.round(newSize);
 };
@@ -62,12 +64,14 @@ const clamp = (value: number, min: number, max: number) =>
 const TableSelectionScreen = () => {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
+  const { colors: OperationalColors, isDark } = useAuthTheme();
+  const styles = makeStyles(OperationalColors);
   const isTablet = width >= 600;
 
   // ── Responsive Metrics ──
-  const paddingH = isTablet ? scaleW(32) : scaleW(20);
+  const paddingH = width < 360 ? 18 : 25;
   const circleSize = width * 0.38;
-  const modalWidth = clamp(width * 0.88, scaleW(280), scaleW(420));
+  const modalWidth = Math.min(width - 36, 480);
   const modalMaxHeight = height * 0.65;
   // ── State ──
   // The data comes from the same table APIs used by Dining; only the UI is a dropdown.
@@ -170,7 +174,7 @@ const TableSelectionScreen = () => {
       const invoiceNo = String(bill?.invoiceNo ?? '').trim();
 
       if (!invoiceNo) {
-        Alert.alert(
+        AppAlert.alert(
           'Table already occupied',
           `Table ${table.label} is marked as occupied. An existing bill could not be loaded, so a new customer order was not started. Please select another table.`,
           [{ text: 'Select another table', style: 'cancel', onPress: () => setSelectedTable(null) }],
@@ -178,7 +182,7 @@ const TableSelectionScreen = () => {
         return;
       }
 
-      Alert.alert(
+      AppAlert.alert(
         'Existing bill found',
         `Table ${table.label} already has an open bill. Do you want to add this customer's items to that bill?`,
         [
@@ -202,7 +206,7 @@ const TableSelectionScreen = () => {
         ],
       );
     } catch {
-      Alert.alert(
+      AppAlert.alert(
         'Could not check table bill',
         'This table is marked as occupied. Please select another table and try again.',
         [{ text: 'Select another table', style: 'cancel', onPress: () => setSelectedTable(null) }],
@@ -299,44 +303,16 @@ const TableSelectionScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="white" />
-
-      {/* ── Decorative Circles ── */}
-      <View
-        style={[
-          styles.circle,
-          styles.circleTopLeft,
-          {
-            width: circleSize,
-            height: circleSize,
-            top: height * 0.1,
-            left: -circleSize * 0.35,
-          },
-        ]}
-      />
-      <View
-        style={[
-          styles.circle,
-          styles.circleBottomRight,
-          {
-            width: circleSize * 1.2,
-            height: circleSize * 1.2,
-            bottom: -circleSize * 0.2,
-            right: -circleSize * 0.3,
-          },
-        ]}
-      />
-
-      {/* ── Main Content ── */}
+      <StatusBar barStyle={isDark?'light-content':'dark-content'} backgroundColor={OperationalColors.canvas} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{flexGrow:1,paddingBottom:30}}>
       <View style={[styles.content, { paddingHorizontal: paddingH }]}>
-        <Text style={styles.descriptionText}>
-          Please ensure to save {'\n'}
-          the current floor and table configuration{'\n'}
-          before accessing the menu.
-        </Text>
-
+        <View style={{flexDirection:'row',alignItems:'center',gap:12}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={styles.back}><Text style={{fontSize:21,color:OperationalColors.primary}}>←</Text></TouchableOpacity><Text style={styles.eyebrow}>MENU CARD SETUP</Text></View>
+        <Text style={styles.heading}>Choose your table.</Text>
+        <Text style={styles.descriptionText}>Select a floor and table before opening the menu.</Text>
+        <View style={styles.formCard}>
+        <Text style={styles.eyebrow}>FLOOR & TABLE</Text>
         <View style={styles.formSection}>
-          <Text style={styles.labelText}>Current Table Group</Text>
+          <Text style={styles.labelText}>Floor / Table Group</Text>
           <TouchableOpacity
             style={styles.card}
             onPress={() => setGroupDropdownVisible(true)}
@@ -354,7 +330,7 @@ const TableSelectionScreen = () => {
             <Text style={styles.arrowText}>›</Text>
           </TouchableOpacity>
 
-          <Text style={styles.labelText}>Current Table</Text>
+          <Text style={styles.labelText}>Table</Text>
           <TouchableOpacity
             style={[styles.card, !selectedGroup && styles.disabledCard]}
             onPress={() => selectedGroup && setTableDropdownVisible(true)}
@@ -367,12 +343,13 @@ const TableSelectionScreen = () => {
                 !selectedTable && styles.placeholderText,
               ]}
             >
-              {loadingTables ? 'Loading tables…' : selectedTable ? selectedTable.label : 'Select Table'}
+              {loadingTables ? 'Loading tables…' : selectedTable ? selectedTable.label : !selectedGroup ? 'Select a floor first' : 'Select Table'}
             </Text>
             <Text style={styles.arrowText}>›</Text>
           </TouchableOpacity>
         </View>
 
+        {selectedGroup && selectedTable && <View style={styles.selection}><Text style={{fontSize:12,color:OperationalColors.primary,fontWeight:'600'}}>{selectedGroup.label} · {selectedTable.label}</Text></View>}
         <TouchableOpacity
           style={[
             styles.confirmButton,
@@ -388,7 +365,10 @@ const TableSelectionScreen = () => {
             <Text style={styles.confirmText}>Confirm</Text>
           )}
         </TouchableOpacity>
+        <Text style={styles.note}>Your selection is carried into the menu order.</Text>
+        </View>
       </View>
+      </ScrollView>
 
       {/* ══════════════════════════════════════
           TABLE GROUP DROPDOWN MODAL
@@ -493,12 +473,8 @@ const TableSelectionScreen = () => {
 // ══════════════════════════════════════
 // STYLES
 // ══════════════════════════════════════
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: 'white',
-    overflow: 'hidden',
-  },
+const makeStyles = (OperationalColors: AuthColors) => StyleSheet.create({
+
 
   // ── Decorative Circles ──
   circle: {
@@ -510,92 +486,24 @@ const styles = StyleSheet.create({
   circleBottomRight: {},
 
   // ── Main Content ──
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingVertical: scaleH(40),
-  },
-  descriptionText: {
-    color: OperationalColors.text,
-    fontSize: scaleFont(14),
-    fontWeight: '500',
-    lineHeight: scaleH(22),
-    marginBottom: scaleH(32),
-  },
+
+
 
   // ── Form Section ──
-  formSection: {
-    gap: scaleH(8),
-    marginBottom: scaleH(32),
-  },
-  labelText: {
-    color: 'rgba(0,0,0,0.5)',
-    fontSize: scaleFont(16),
-    fontWeight: '400',
-    marginBottom: scaleH(6),
-  },
+
+
 
   // ── Cards ──
-  card: {
-    width: '100%',
-    height: scaleH(52),
-    backgroundColor: 'white',
-    borderRadius: scaleW(12),
-    borderWidth: 1,
-    borderColor: OperationalColors.surfaceAlt,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: scaleW(16),
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 5,
-    marginBottom: scaleH(16),
-  },
-  disabledCard: { opacity: 0.5 },
-  cardText: {
-    color: 'black',
-    fontSize: scaleFont(16),
-    fontWeight: '400',
-  },
-  placeholderText: {
-    color: '#aaa',
-    fontSize: scaleFont(14),
-  },
-  arrowText: {
-    color: OperationalColors.accent,
-    fontSize: scaleFont(28),
-    fontWeight: '300',
-  },
+
+
+
+
+
 
   // ── Confirm Button ──
-  confirmButton: {
-    width: '60%',
-    maxWidth: scaleW(240),
-    height: scaleH(52),
-    alignSelf: 'center',
-    backgroundColor: OperationalColors.accent,
-    borderRadius: scaleW(12),
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  confirmButtonDisabled: {
-    backgroundColor: '#aaa',
-    elevation: 0,
-    shadowOpacity: 0,
-  },
-  confirmText: {
-    color: 'white',
-    fontSize: scaleFont(16),
-    fontWeight: '600',
-  },
+
+
+
 
   // ── Modal ──
   modalOverlay: {
@@ -605,7 +513,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dropdownContainer: {
-    backgroundColor: 'white',
+    backgroundColor: OperationalColors.surface,
     borderRadius: scaleW(16),
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
@@ -716,8 +624,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: scaleW(20),
     textAlign: 'center',
     textAlignVertical: 'center',
-    color: 'rgba(0,0,0,0.62)',
+    color: OperationalColors.muted,
     fontSize: scaleFont(14),
+  },
+  ...{
+    container:{flex:1,backgroundColor:OperationalColors.canvas},
+    content:{width:'100%' as const,maxWidth:680,alignSelf:'center' as const,paddingTop:17},
+    back:{width:40,minHeight:44,borderRadius:12,borderWidth:1,borderColor:OperationalColors.border,backgroundColor:OperationalColors.surface,alignItems:'center' as const,justifyContent:'center' as const},
+    eyebrow:{fontSize:9,letterSpacing:1.5,color:OperationalColors.muted,flexShrink:1},
+    heading:{fontSize:29,fontWeight:'700' as const,letterSpacing:-1,color:OperationalColors.text,marginTop:24},
+    descriptionText:{fontSize:12,lineHeight:21,color:OperationalColors.muted,marginTop:8,marginBottom:26},
+    formCard:{backgroundColor:OperationalColors.surface,padding:22,borderRadius:18,borderWidth:1,borderColor:OperationalColors.border},
+    formSection:{gap:9,marginTop:20,marginBottom:14},
+    labelText:{fontSize:12,color:OperationalColors.text,fontWeight:'600' as const,marginTop:12,marginBottom:2},
+    card:{width:'100%' as const,minHeight:54,padding:14,borderWidth:1,borderColor:OperationalColors.border,borderRadius:10,backgroundColor:OperationalColors.canvas,flexDirection:'row' as const,alignItems:'center' as const,justifyContent:'space-between' as const,gap:12},
+    cardText:{fontSize:14,color:OperationalColors.text,flex:1,flexShrink:1},
+    placeholderText:{color:OperationalColors.muted},
+    arrowText:{fontSize:24,color:OperationalColors.primary},
+    disabledCard:{opacity:0.5,backgroundColor:OperationalColors.surfaceAlt},
+    selection:{backgroundColor:OperationalColors.surfaceAlt,padding:13,borderRadius:9,marginVertical:10},
+    confirmButton:{width:'100%' as const,minHeight:48,padding:14,borderRadius:10,backgroundColor:OperationalColors.primary,alignItems:'center' as const,justifyContent:'center' as const,marginTop:14},
+    confirmButtonDisabled:{opacity:0.4},
+    confirmText:{fontSize:13,color:OperationalColors.onPrimary,fontWeight:'600' as const},
+    note:{fontSize:10,lineHeight:18,color:OperationalColors.muted,textAlign:'center' as const,marginTop:15},
   },
 });
 

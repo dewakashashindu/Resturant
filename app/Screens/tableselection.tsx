@@ -1,18 +1,10 @@
-import { OperationalColors } from '../../constants/operationalTheme';
+import { ReadableText as Text } from '../../components/ReadableText';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
+import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, ScrollView, StatusBar, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../services/api';
 import { useAuthStore } from '../../services/authStore';
@@ -45,10 +37,12 @@ export default function TableSelectionScreen() {
   const clearCart = useCartStore((state) => state.clearCart);
   const setCartItems = useCartStore((state) => state.setCartItems);
   const setOrderType = useCartStore((state) => state.setOrderType);
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  const { colors: OperationalColors, isDark } = useAuthTheme();
+  const styles = makeStyles(OperationalColors);
   const insets = useSafeAreaInsets();
 
- 
+
   const { user } = useAuthStore();
   const userGroupId = user?.groupId;
 
@@ -68,20 +62,12 @@ export default function TableSelectionScreen() {
   const isTablet = width  >= 600;
   const isSmall  = height < 700;
 
-  const hPad          = isTablet ? 24 : 16;
-  const headerTitleFs = isTablet ? 32 : 24;
-  const backIconSize  = isTablet ? 56 : 44;
-  const floorFont     = isTablet ? 24 : 13;
-  const bannerH       = isTablet ? 56 : isSmall ? 38 : 44;
-  const bannerFs      = isTablet ? 24 : 13;
-  const statNumFs     = isTablet ? 26 : isSmall ? 18 : 22;
-  const statLabelFs   = isTablet ? 16 : isSmall ? 10 : 11;
-  const sectionFs     = isTablet ? 24 : 12;
-  const cardFont      = isTablet ? 24 : isSmall ? 11 : 16;
-  const emojiFs       = isTablet ? 36 : isSmall ? 16 : 20;
-  const plusFs        = isTablet ? 36 : isSmall ? 18 : 24;
-  const cardGap       = isTablet ? 14 : 10;
-  const cardWidth     = (width - hPad * 2 - cardGap * 3) / 4;
+  const usableWidth = width - insets.left - insets.right;
+  const hPad = usableWidth < 360 ? 18 : 25;
+  const floorFont = 11, bannerH = 44, bannerFs = 10, statNumFs = 18, statLabelFs = 9, sectionFs = 10, cardFont = 17;
+  const cardGap = 12;
+  const columns = Math.max(2, Math.floor((usableWidth - hPad * 2 + cardGap) / (fontScale > 1.3 ? 155 : 131)));
+  const cardWidth = Math.floor((usableWidth - hPad * 2 - cardGap * (columns - 1)) / columns);
 
  // ── Fetch floors & Role Filter ───────────────────────────────────────────
   useEffect(() => {
@@ -125,7 +111,7 @@ export default function TableSelectionScreen() {
     loadFloors();
   }, [userGroupId]);
 
-  // ── Fetch counts for the currently selected floor and on focus 
+  // ── Fetch counts for the currently selected floor and on focus
   const isFocused = useIsFocused();
 
   const loadCounts = async (floor?: string) => {
@@ -197,32 +183,22 @@ export default function TableSelectionScreen() {
     }
   };
 
-  const getTableColor = (status: TableStatus) => {
-    switch (status) {
-      case 'occupied': return '#E6A46B';
-      case 'reserved': return '#4E8EC4';
-      default:         return OperationalColors.onPrimary;
-    }
+  // Visual tokens only; API status mapping and table actions are unchanged.
+  const tableStatusStyle = {
+    available: { background: isDark ? '#20382C' : '#EAF5ED', accent: isDark ? '#83DBA2' : '#246B3D', border: isDark ? '#4B9466' : '#8AB99A', label: 'Available', icon: 'checkmark-circle-outline' as const },
+    occupied: { background: isDark ? '#492E1C' : '#FFF0DF', accent: isDark ? '#FFC17B' : '#93450E', border: isDark ? '#B3783D' : '#D5A16D', label: 'Occupied', icon: 'people-outline' as const },
+    reserved: { background: isDark ? '#20364D' : '#EAF2FF', accent: isDark ? '#98CAFF' : '#225C9E', border: isDark ? '#568BC1' : '#8EB2D9', label: 'Reserved', icon: 'calendar-outline' as const },
   };
+  const getTableColor = (status: TableStatus) => tableStatusStyle[status].background;
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <View style={styles.container}>
-      <StatusBar backgroundColor={OperationalColors.header} barStyle="dark-content" />
-
-      {/* FIXED HEADER */}
-      <View style={[styles.header, { paddingHorizontal: hPad, paddingTop: insets.top, height: (height < 500 ? 96 : 140) + insets.top }]}>
-        <View pointerEvents="none" style={styles.headerCircle} />
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Image
-            source={require('../../assets/icons/back.png')}
-            style={{ width: backIconSize, height: backIconSize, tintColor: OperationalColors.primary }}
-            resizeMode="contain"
-          />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { fontSize: headerTitleFs }]}>
-          Table Selection
-        </Text>
+    <View style={[styles.container, { paddingLeft:insets.left, paddingRight:insets.right }]}>
+      <StatusBar backgroundColor={OperationalColors.canvas} barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <View style={{paddingHorizontal:hPad, paddingTop:insets.top+17, paddingBottom:10}}>
+        <View style={{flexDirection:'row',alignItems:'center',gap:12}}><TouchableOpacity accessibilityLabel="Back" onPress={() => router.back()} style={styles.backButton}><Text style={{fontSize:21,color:OperationalColors.primary}}>←</Text></TouchableOpacity><Text style={{fontSize:9,letterSpacing:1.7,color:OperationalColors.muted}}>ORDER TAKING</Text></View>
+        <Text style={{fontSize:29,letterSpacing:-1,fontWeight:'700',color:OperationalColors.text,marginTop:22}}>Select a table.</Text>
+        <Text style={{fontSize:12,lineHeight:20,color:OperationalColors.muted,marginTop:8}}>Choose a floor, then select a table to continue.</Text>
       </View>
 
       {/* FIXED TOP CONTROLS CONTAINER */}
@@ -282,41 +258,41 @@ export default function TableSelectionScreen() {
 
         {/* STATUS BOXES */}
         <View style={[styles.statusContainer, { paddingHorizontal: hPad }]}>
-          <View style={[styles.statusBox, styles.availableBox]}>
+          <View style={[styles.statusBox, {backgroundColor:tableStatusStyle.available.background,borderWidth:1,borderColor:tableStatusStyle.available.border}]}>
             {loadingCounts ? (
               <ActivityIndicator size="small" color={OperationalColors.primary} />
             ) : (
-              <Text style={[styles.statusNumber, { fontSize: statNumFs }]}>
+              <Text style={[styles.statusNumber, { fontSize: statNumFs, color:tableStatusStyle.available.accent }]}>
                 {availableCount}
               </Text>
             )}
-            <Text style={[styles.statusLabel, { fontSize: statLabelFs }]}>
+            <Text style={[styles.statusLabel, { fontSize: statLabelFs, color:tableStatusStyle.available.accent }]}>
               AVAILABLE
             </Text>
           </View>
 
-          <View style={[styles.statusBox, { backgroundColor: '#E6A46B' }]}>
+          <View style={[styles.statusBox, { backgroundColor: tableStatusStyle.occupied.background, borderWidth:1, borderColor:tableStatusStyle.occupied.border }]}>
             {loadingCounts ? (
-              <ActivityIndicator size="small" color={OperationalColors.onPrimary} />
+              <ActivityIndicator size="small" color={OperationalColors.primary} />
             ) : (
-              <Text style={[styles.statusNumber, { fontSize: statNumFs }]}>
+              <Text style={[styles.statusNumber, { fontSize: statNumFs, color:tableStatusStyle.occupied.accent }]}>
                 {occupiedCount}
               </Text>
             )}
-            <Text style={[styles.statusLabel, { fontSize: statLabelFs }]}>
+            <Text style={[styles.statusLabel, { fontSize: statLabelFs, color:tableStatusStyle.occupied.accent }]}>
               OCCUPIED
             </Text>
           </View>
 
-          <View style={[styles.statusBox, { backgroundColor: '#4E8EC4' }]}>
+          <View style={[styles.statusBox, { backgroundColor: tableStatusStyle.reserved.background, borderWidth:1, borderColor:tableStatusStyle.reserved.border }]}>
             {loadingCounts ? (
-              <ActivityIndicator size="small" color={OperationalColors.onPrimary} />
+              <ActivityIndicator size="small" color={OperationalColors.primary} />
             ) : (
-              <Text style={[styles.statusNumber, { fontSize: statNumFs }]}>
+              <Text style={[styles.statusNumber, { fontSize: statNumFs, color:tableStatusStyle.reserved.accent }]}>
                 {reservedCount}
               </Text>
             )}
-            <Text style={[styles.statusLabel, { fontSize: statLabelFs }]}>
+            <Text style={[styles.statusLabel, { fontSize: statLabelFs, color:tableStatusStyle.reserved.accent }]}>
               RESERVED
             </Text>
           </View>
@@ -370,10 +346,10 @@ export default function TableSelectionScreen() {
                   {
                     backgroundColor: getTableColor(table.status),
                     width:           cardWidth,
-                    height:          cardWidth,
+                    minHeight:       Math.max(126, cardWidth),
                     marginBottom:    isTablet ? 18 : 10,
                   },
-                  table.status === 'available' && styles.tableCardAvailable,
+                  { borderColor: tableStatusStyle[table.status].border, borderTopWidth: 4 },
                 ]}
                 onPress={() => {
                     const openTable = async () => {
@@ -490,16 +466,11 @@ export default function TableSelectionScreen() {
                 }}
                   disabled={openingTableId === table.id}
               >
-                {table.status === 'available' ? (
-                  <Text style={[styles.plusIcon, { fontSize: plusFs }]}>+</Text>
-                  ) : openingTableId === table.id ? (
-                    <ActivityIndicator size="small" color={OperationalColors.primary} />
-                  ) : (
-                  <Text style={{ fontSize: emojiFs, marginBottom: 4 }}>👥</Text>
-                )}
+                {openingTableId === table.id ? <ActivityIndicator size="small" color={OperationalColors.primary} /> : <Ionicons name={tableStatusStyle[table.status].icon} size={23} color={tableStatusStyle[table.status].accent} style={{marginBottom:14}} />}
                 <Text style={[styles.tableText, { fontSize: cardFont }]}>
                   {table.id}
                 </Text>
+                <View style={{alignSelf:'flex-start',borderRadius:6,borderWidth:1,borderColor:tableStatusStyle[table.status].border,paddingHorizontal:5,paddingVertical:4,marginTop:8}}><Text style={{fontSize:11,fontWeight:'700',color:tableStatusStyle[table.status].accent}}>{tableStatusStyle[table.status].label}</Text></View>
               </TouchableOpacity>
             ))}
           </View>
@@ -509,43 +480,52 @@ export default function TableSelectionScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (OperationalColors: AuthColors) => StyleSheet.create({
   container:    { flex: 1, backgroundColor: OperationalColors.canvas },
 
   header:       { backgroundColor: OperationalColors.header, flexDirection: 'row', alignItems: 'center', paddingVertical: 16, height: 200, overflow: 'hidden' },
   // Same visible decorative circle used on the Home header, in a warm brown tone.
   headerCircle: { position: 'absolute', width: 220, height: 220, borderRadius: 110, top: -60, right: -60, backgroundColor: 'rgba(255,253,250,0.18)' },
-  backButton:   { marginRight: 16 },
+
   headerTitle: { fontWeight: '700', color: OperationalColors.text },
 
   fixedTopContainer: { backgroundColor: OperationalColors.canvas },
   gridScrollContainer: { flex: 1 },
 
   floorContainer:    { paddingBottom: 8, gap: 10 },
-  floorButton: { minWidth: 90, paddingHorizontal: 16, borderRadius: 14, backgroundColor: OperationalColors.surfaceAlt, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
+
   floorText:         { fontWeight: '700', color: OperationalColors.muted },
-  activeFloorText:   { color: OperationalColors.text },
-  activeFloorButton: {
-    backgroundColor: OperationalColors.surface,
-    borderBlockColor: OperationalColors.primary,
-    borderWidth: 1.5,
-  },
-  banner:     { marginTop: 10, backgroundColor: OperationalColors.primary, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  bannerText: { color: OperationalColors.onPrimary, fontWeight: '700', letterSpacing: 0.5 },
+
+
+
+
 
   statusContainer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, gap: 8 },
   statusBox:       { flex: 1, borderRadius: 12, paddingVertical: 8, justifyContent: 'center', alignItems: 'center' },
   availableBox:    { backgroundColor: OperationalColors.canvas, borderWidth: 1, borderColor: OperationalColors.border },
   statusNumber:    { fontWeight: '800', color: OperationalColors.text },
-  statusLabel:     { fontWeight: '700', color: OperationalColors.text, marginTop: 2 },
 
-  sectionTitle: { marginTop: 14, marginBottom: 10, fontWeight: '700', color: OperationalColors.muted },
 
-  grid:               { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  tableCard:          { borderRadius: 14, justifyContent: 'center', alignItems: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+
+
+
+
   tableCardAvailable: { borderWidth: 1.5, borderColor: OperationalColors.border },
   plusIcon:           { fontWeight: '300', color: OperationalColors.text, marginBottom: 2 },
-  tableText:          { fontWeight: '800', color: OperationalColors.text },
+
   retryBtn:           { backgroundColor: OperationalColors.primary, paddingHorizontal: 24, paddingVertical: 10, borderRadius: 10 },
   retryText:          { color: OperationalColors.onPrimary, fontWeight: '700', fontSize: 14 },
+  ...{
+    backButton: { width:40, minHeight:44, borderRadius:12, borderWidth:1, borderColor:OperationalColors.border, backgroundColor:OperationalColors.surface, alignItems:'center' as const, justifyContent:'center' as const },
+    floorButton: { minHeight:44, paddingHorizontal:16, borderRadius:10, borderWidth:1, borderColor:OperationalColors.border, backgroundColor:OperationalColors.surface, justifyContent:'center' as const, alignItems:'center' as const },
+    activeFloorButton: { backgroundColor:OperationalColors.primary, borderColor:OperationalColors.primary },
+    activeFloorText: { color:OperationalColors.onPrimary },
+    banner: { marginTop:5, borderWidth:1, borderColor:OperationalColors.border, backgroundColor:OperationalColors.surfaceAlt, borderRadius:10, flexDirection:'row' as const, alignItems:'center' as const, justifyContent:'center' as const, gap:8 },
+    bannerText: { color:OperationalColors.primary, fontWeight:'600' as const, letterSpacing:1 },
+    statusLabel: { color:OperationalColors.muted, fontSize:9, marginTop:4 },
+    sectionTitle: { marginTop:20, marginBottom:15, color:OperationalColors.muted, letterSpacing:1, fontSize:10 },
+    grid: { flexDirection:'row' as const, flexWrap:'wrap' as const, justifyContent:'flex-start' as const },
+    tableCard: { borderRadius:15, padding:16, minHeight:126, alignItems:'flex-start' as const, justifyContent:'center' as const, borderWidth:1, borderColor:OperationalColors.border },
+    tableText: { fontWeight:'700' as const, color:OperationalColors.text },
+  },
 });

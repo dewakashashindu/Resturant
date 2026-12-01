@@ -1,27 +1,15 @@
+import { ReadableText as Text, ReadableTextInput as TextInput } from '../../components/ReadableText';
+import { OperationalColors } from '../../constants/operationalTheme';
+import { AppAlert } from '../../services/appAlert';
 import { useOpenItemEditor } from '../../services/openItemEditor';
 import SetMenuBadge from '../../components/SetMenuBadge';
 import { isMenuFlag } from '../../services/setMenu';
 import { useSetMenuEditor } from '../../services/setMenuEditor';
-import { OperationalColors } from '../../constants/operationalTheme';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Animated,
-  Image,
-  ImageSourcePropType,
-  Modal,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Animated, Image, ImageSourcePropType, Modal, ScrollView, StatusBar, StyleSheet, TouchableOpacity, TouchableWithoutFeedback, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient, getCachedOrderDescriptions } from '../../services/api';
 import { useCartStore } from '../../services/cartStore';
@@ -384,44 +372,16 @@ interface ColorCardProps {
 
 const ColorCard = ({ label, color, icon, onPress, cardWidth }: ColorCardProps) => {
   const { width, height } = useWindowDimensions();
+  const { colors: OperationalColors, isDark } = useAuthTheme();
   const insets = useSafeAreaInsets();
-  const cs = getDynamicStyles(width, height, insets.bottom);
+  const cs = getDynamicStyles(width - insets.left - insets.right, height, insets.bottom, OperationalColors);
 
-  const isTablet = width >= 600;
-  const isSmall  = height < 700;
-  const cardH    = cardWidth * (isTablet ? 0.55 : isSmall ? 0.65 : 0.60);
-  const imgSize  = isTablet ? 66 : isSmall ? 38 : 46;
-
-  return (
-    <TouchableOpacity
-      activeOpacity={0.82}
-      onPress={onPress}
-      style={[
-        cs.colorCard,
-        { backgroundColor: color || OperationalColors.surfaceAlt, width: cardWidth, height: cardH },
-      ]}
-    >
-      <View style={cs.colorCardDeco} />
-      <View
-        style={{
-          width: imgSize,
-          height: imgSize,
-          marginBottom: 8,
-          borderRadius: Math.round(imgSize / 8),
-          overflow: 'hidden',
-        }}
-      >
-        <Image
-          source={icon ? icon : require('../../assets/icons/blackback.png')}
-          style={{ width: '100%', height: '100%', transform: [{ rotate: '180deg' }] }}
-          resizeMode="cover"
-        />
-      </View>
-      <Text style={cs.colorCardText} numberOfLines={2}>
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
+  return <TouchableOpacity activeOpacity={0.82} onPress={onPress} style={[cs.colorCard,{width:cardWidth,minHeight:142}]}>
+    <View style={{width:36,height:36,borderRadius:11,backgroundColor:OperationalColors.surfaceAlt,alignItems:'center',justifyContent:'center',marginBottom:17}}><Ionicons name="restaurant-outline" size={21} color={OperationalColors.primary}/></View>
+    <Text style={cs.colorCardText} numberOfLines={2}>{label}</Text>
+    <Text style={{fontSize:9,color:OperationalColors.muted,marginTop:5}}>Explore menu</Text>
+    <Ionicons name="arrow-forward-outline" size={16} color={OperationalColors.muted} style={{position:'absolute',right:14,top:19}}/>
+  </TouchableOpacity>;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -467,8 +427,9 @@ const ItemCard = ({
   cardWidth,
 }: ItemCardProps) => {
   const { width, height } = useWindowDimensions();
+  const { colors: OperationalColors, isDark } = useAuthTheme();
   const insets = useSafeAreaInsets();
-  const cs = getDynamicStyles(width, height, insets.bottom);
+  const cs = getDynamicStyles(width - insets.left - insets.right, height, insets.bottom, OperationalColors);
 
   const displayQuantity = quantity ?? 0;
   const remarkTags      = normalizeRemarkTags(splitRemarkTags(remarks));
@@ -503,7 +464,7 @@ const ItemCard = ({
   const priceFs        = grow(baseFs(cs.itemPrice, 11));
   const pathFs         = grow(baseFs(cs.pathText, 9));
   const addFs          = Math.max(10.5, Math.round(baseFs(cs.addBtnText, 12) * sizeFactor * 10) / 10);
-  const stepBtnSize    = Math.max(26, Math.round(30 * sizeFactor));
+  const stepBtnSize    = Math.max(26, Math.min(44, Math.round(30 * sizeFactor), Math.floor((cardWidth - 28) / 3.6)));
   const cardPad        = Math.max(6, Math.round(10 * sizeFactor));
   // Identical squares on both sides of the count, so the stepper can never look
   // lopsided (which is what the old padding-based buttons did).
@@ -531,7 +492,7 @@ const ItemCard = ({
           <View
             style={{
               width: '100%',
-              aspectRatio: 1,
+              aspectRatio: 1.35,
               backgroundColor: OperationalColors.surfaceAlt,
               alignItems: 'center',
               justifyContent: 'center',
@@ -549,7 +510,7 @@ const ItemCard = ({
               <Ionicons
                 name="restaurant-outline"
                 size={Math.max(18, Math.round(cardWidth * 0.26))}
-                color="rgba(114,86,60,0.35)"
+                color={OperationalColors.muted}
               />
             )}
           </View>
@@ -647,8 +608,9 @@ export default function ItemSelection() {
     }>();
 
   const { width, height } = useWindowDimensions();
+  const { colors: OperationalColors, isDark } = useAuthTheme();
   const insets = useSafeAreaInsets();
-  const s = getDynamicStyles(width, height, insets.bottom);
+  const s = getDynamicStyles(width - insets.left - insets.right, height, insets.bottom, OperationalColors);
 
   // ── Item card size ────────────────────────────────────────────────────────
   // Chosen in Settings → System Setting (never on this screen). The chosen size
@@ -658,11 +620,12 @@ export default function ItemSelection() {
   const cardDevice    = itemCardDeviceFor(width, height);
   const cardSizePref  = useItemCardSizeStore((st) => st.size);
   const itemCardSize  = itemCardSizeFor(cardSizePref, cardDevice);
-  const itemCardInner = Math.max(120, width - s.hPad * 2);
+  const itemCardInner = Math.max(120, width - insets.left - insets.right - s.hPad * 2);
   const itemCardCols  = itemCardColsFor(itemCardSize, itemCardInner, s.gridGap);
   const itemCardWidth = (itemCardInner - (itemCardCols - 1) * s.gridGap) / itemCardCols;
   // Category tiles keep the classic half-width grid; only item tiles resize.
-  const cardWidth = (width - s.hPad * 2 - s.gridGap) / COLUMNS;
+  const categoryColumns = width - insets.left - insets.right >= 700 ? 3 : COLUMNS;
+  const cardWidth = (width - insets.left - insets.right - s.hPad * 2 - s.gridGap * (categoryColumns - 1)) / categoryColumns;
 
   // ── Store ────────────────────────────────────────────────────────────────
   const storeItems     = useItemStore((state) => state.items);
@@ -1030,7 +993,7 @@ export default function ItemSelection() {
     if (!item) return;
     const normalizedKey    = normalizeMenuItemCode(item.key);
     const existingCartItem = getStoredCartItem(normalizedKey);
-    if (existingCartItem?.readOnly) { Alert.alert('Read-only item', 'Choose a new item code. Existing confirmed items cannot be changed.'); return; }
+    if (existingCartItem?.readOnly) { AppAlert.alert('Read-only item', 'Choose a new item code. Existing confirmed items cannot be changed.'); return; }
     const safeQuantity     = Math.max(1, existingCartItem?.quantity ?? 1);
     upsertCartItem({
       menuItemCode: normalizedKey,
@@ -1051,10 +1014,10 @@ export default function ItemSelection() {
   }) => {
     const normalizedKey    = normalizeMenuItemCode(item.key);
     const existingCartItem = getStoredCartItem(normalizedKey);
-    if (existingCartItem?.readOnly) { Alert.alert('Read-only item', 'Choose a new item code. Existing confirmed items cannot be changed.'); return; }
+    if (existingCartItem?.readOnly) { AppAlert.alert('Read-only item', 'Choose a new item code. Existing confirmed items cannot be changed.'); return; }
     const catalog = cachedItems.find(x => getMenuItemCode(x) === normalizedKey);
     if (isMenuFlag(catalog?.AskForPrice)) {
-      if (existingCartItem?.readOnly) { Alert.alert('Read-only item', 'Existing open items cannot be changed. Choose a different item code.'); return; }
+      if (existingCartItem?.readOnly) { AppAlert.alert('Read-only item', 'Existing open items cannot be changed. Choose a different item code.'); return; }
       useOpenItemEditor.getState().open(existingCartItem ?? { menuItemCode: normalizedKey, menuItmDes: item.label, salesPrice: Number(item.price) || 0, quantity: 1, itemRemarks: '' });
       return;
     }
@@ -1242,151 +1205,19 @@ export default function ItemSelection() {
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
-    <View style={s.container}>
-      <StatusBar backgroundColor={OperationalColors.header} barStyle="dark-content" />
-
-      {/* Navy notch fill */}
-      <View
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: insets.top,
-          backgroundColor: OperationalColors.primary,
-          zIndex: 0,
-        }}
-      />
-
-      {/* ── Header ── */}
-      <View
-        style={[
-          s.header,
-          {
-            height: s.headerH + insets.top,
-            paddingTop: insets.top,
-            paddingHorizontal: s.hPad,
-          },
-        ]}
-      >
-        <View pointerEvents="none" style={s.headerCircle} />
-        <View style={s.headerTopRow}>
-          <TouchableOpacity style={s.backButton} onPress={handleBack}>
-            <Image
-              source={require('../../assets/icons/back.png')}
-              style={s.backIcon}
-              resizeMode="contain"
-            />
-          </TouchableOpacity>
-
-          <Text style={s.headerTitle} numberOfLines={1}>
-            {headerTitle}
-          </Text>
-
-          <TouchableOpacity
-            style={s.tableBadge}
-            onPress={() => setDropdownVisible(true)}
-            activeOpacity={0.8}
-          >
-            <Text style={s.tableBadgeText}>{tableName ?? 'Table'}</Text>
-            <View style={s.dropdownArrow} />
-          </TouchableOpacity>
+    <View style={[s.container,{paddingLeft:insets.left,paddingRight:insets.right}]}>
+      <StatusBar backgroundColor={OperationalColors.canvas} barStyle={isDark?'light-content':'dark-content'} />
+      <View style={[s.header,{paddingTop:insets.top+17,paddingHorizontal:s.hPad,paddingBottom:15}]}>
+        <View style={{flexDirection:'row',alignItems:'center',gap:12}}>
+          <TouchableOpacity style={s.backButton} onPress={handleBack} accessibilityLabel="Back"><Ionicons name="arrow-back" size={21} color={OperationalColors.primary}/></TouchableOpacity>
+          <Text style={{flex:1,fontSize:9,letterSpacing:1.6,color:OperationalColors.muted}}>ORDER TAKING</Text>
+          <TouchableOpacity style={s.tableBadge} onPress={()=>setDropdownVisible(true)}><Text style={s.tableBadgeText}>{tableName ?? 'Table'} ⌄</Text></TouchableOpacity>
         </View>
-
-        {/* ── Tabs (left, scrollable) + Search icon (right, fixed) ── */}
-        <View style={s.searchTabsRow}>
-
-          {/* Tabs — shrink out to the left when search opens */}
-          <Animated.View
-            style={{
-              width: searchBarAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [width - s.hPad * 3 - 38, 0],
-              }),
-              opacity: searchBarAnim.interpolate({
-                inputRange: [0, 0.3, 1],
-                outputRange: [1, 0, 0],
-              }),
-              overflow: 'hidden',
-            }}
-            pointerEvents={isSearchOpen ? 'none' : 'auto'}
-          >
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.tabsInHeaderContent}
-            >
-              {tabsList.map((tab) => {
-                const isActive = selectedTabCode === tab.code;
-                return (
-                  <TouchableOpacity
-                    key={tab.code}
-                    activeOpacity={0.8}
-                    onPress={() => handleTabPress(tab.code)}
-                    style={[s.headerTab, isActive && s.headerTabActive]}
-                  >
-                    <Text style={[s.headerTabLabel, isActive && s.headerTabLabelActive]}>
-                      {tab.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </Animated.View>
-
-          {/* Search input — expand in from the right */}
-          <Animated.View
-            style={{
-              width: searchBarAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0, width - s.hPad * 2 - 46],
-              }),
-              opacity: searchBarAnim.interpolate({
-                inputRange: [0, 0.5, 1],
-                outputRange: [0, 0, 1],
-              }),
-              overflow: 'hidden',
-            }}
-            pointerEvents={isSearchOpen ? 'auto' : 'none'}
-          >
-            <View style={s.searchExpandInner}>
-              <TextInput
-                ref={searchInputRef}
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="Search by item name or code..."
-                placeholderTextColor={OperationalColors.muted}
-                style={s.searchExpandInput}
-                returnKeyType="search"
-              />
-              <TouchableOpacity
-                onPress={closeSearchBar}
-                activeOpacity={0.7}
-                style={s.searchCloseBtn}
-              >
-                <Ionicons name="close-circle" size={20} color={OperationalColors.primary} />
-              </TouchableOpacity>
-            </View>
-          </Animated.View>
-
-          {/* Search icon — always fixed right, never scrolls */}
-          <TouchableOpacity
-            style={s.searchIconBtn}
-            activeOpacity={0.8}
-            onPress={openSearchBar}
-          >
-            <Ionicons name="search" size={20} color={OperationalColors.primary} />
-          </TouchableOpacity>
-        </View>
-
-        {/* ── Section label inside header (blue area) ── */}
-        <View style={s.sectionLabelInHeader}>
-          <Text style={s.sectionTitleInHeader}>
-            {normalizedSearch
-              ? `SEARCH RESULTS — ${globalSearchResults.length} ITEMS`
-              : sectionLabel}
-          </Text>
-        </View>
+        <Text style={s.headerTitle} numberOfLines={2}>{viewMode==='categories'?'Find something good.':headerTitle}</Text>
+        <Text style={{fontSize:12,lineHeight:20,color:OperationalColors.muted,marginTop:8}}>Choose your favourites and add them to the order.</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingTop:18,paddingBottom:13}}>{tabsList.map(tab=><TouchableOpacity key={tab.code} onPress={()=>handleTabPress(tab.code)} style={[s.headerTab,selectedTabCode===tab.code&&s.headerTabActive]}><Text style={[s.headerTabLabel,selectedTabCode===tab.code&&s.headerTabLabelActive]}>{tab.label}</Text></TouchableOpacity>)}</ScrollView>
+        <View style={s.searchExpandInner}><Ionicons name="search" size={18} color={OperationalColors.muted}/><TextInput ref={searchInputRef} value={searchQuery} onChangeText={setSearchQuery} placeholder="Search by item name or code..." placeholderTextColor={OperationalColors.muted} keyboardAppearance={isDark?'dark':'light'} style={s.searchExpandInput} returnKeyType="search"/>{!!searchQuery&&<TouchableOpacity onPress={closeSearchBar} accessibilityLabel="Clear search" style={{minHeight:44,justifyContent:'center'}}><Ionicons name="close-circle" size={20} color={OperationalColors.primary}/></TouchableOpacity>}</View>
+        <Text style={s.sectionTitleInHeader}>{normalizedSearch?`SEARCH RESULTS — ${globalSearchResults.length} ITEMS`:sectionLabel}</Text>
       </View>
 
       {/* ── Table info dropdown modal ── */}
@@ -1624,7 +1455,7 @@ export default function ItemSelection() {
           { paddingBottom: s.cartPanelBottomPad + insets.bottom },
         ]}
       >
-        <View style={s.goToCartSpace} />
+        <View style={{flex:1}}><Text style={{fontSize:12,fontWeight:'700',color:OperationalColors.text}}>{selectedItemCount} items</Text><Text style={{fontSize:10,color:OperationalColors.muted,marginTop:4}}>Review your order</Text></View>
         <View style={s.goToCartRow}>
           <TouchableOpacity
             style={s.goToCartBtn}
@@ -1646,7 +1477,7 @@ export default function ItemSelection() {
               })
             }
           >
-            <Text style={s.goToCartText}>Go to Cart</Text>
+            <Text style={s.goToCartText}>View cart</Text>
             <View style={s.goToCartBadge}>
               <Text style={s.goToCartBadgeText}>{selectedItemCount}</Text>
             </View>
@@ -1842,16 +1673,16 @@ export default function ItemSelection() {
 // DYNAMIC STYLES FACTORY
 // ─────────────────────────────────────────────────────────────────────────────
 
-function getDynamicStyles(width: number, height: number, bottomInset: number) {
+function getDynamicStyles(width: number, height: number, bottomInset: number, OperationalColors: AuthColors) {
   const isTablet   = width >= 600;
   const isSmall    = height < 700;
   const BASE_WIDTH = isTablet ? 768 : 375;
-  const scale      = (size: number): number => (width / BASE_WIDTH) * size;
+  const scale      = (size: number): number => Math.max(0.9, Math.min(1.1, width / BASE_WIDTH)) * size;
 
-  const hPad               = isTablet ? 24  : isSmall ? 12  : 16;
-  const headerH            = isTablet ? 170 : isSmall ? 130 : 150;
-  const contentBottomPad   = isTablet ? 180 : isSmall ? 120 : 140;
-  const cartPanelBottomPad = isTablet ? 28  : isSmall ? 20  : 24;
+  const hPad = width < 360 ? 18 : 25;
+  const headerH = 260;
+  const contentBottomPad = 24;
+  const cartPanelBottomPad = 10;
   const gridGap            = isTablet ? 16  : isSmall ? 10  : 12;
 
   const titleFs            = isTablet ? 32  : isSmall ? 16  : 24;
@@ -1933,11 +1764,7 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
         backgroundColor: OperationalColors.canvas,
       },
 
-      header: {
-        backgroundColor: OperationalColors.header,
-        justifyContent: 'center',
-        overflow: 'hidden',
-      },
+
       // Match the Home and Table Selection header treatment.
       headerCircle: {
         position: 'absolute',
@@ -1953,38 +1780,15 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
         alignItems: 'center',
         justifyContent: 'space-between',
       },
-      backButton: {
-        width: scale(backBtnSize),
-        height: scale(backBtnSize),
-        borderRadius: scale(backBtnSize / 2),
-      },
+
       backIcon: {
         width: scale(backBtnSize),
         height: scale(backBtnSize),
         tintColor: OperationalColors.primary,
       },
-      headerTitle: {
-        fontSize: scale(titleFs),
-        fontWeight: '700',
-        color: OperationalColors.primary,
-        flex: 1,
-        textAlign: 'center',
-        marginHorizontal: scale(8),
-      },
-      tableBadge: {
-        flexDirection: 'row',
-        backgroundColor: 'rgba(248,247,245,0.2)',
-        borderRadius: scale(20),
-        alignItems: 'center',
-        gap: scale(6),
-        paddingHorizontal: scale(badgePadH),
-        paddingVertical: scale(badgePadV),
-      },
-      tableBadgeText: {
-        color: OperationalColors.primary,
-        fontWeight: '600',
-        fontSize: scale(badgeFs),
-      },
+
+
+
       dropdownArrow: {
         width: 0,
         height: 0,
@@ -2022,51 +1826,16 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
         alignItems: 'center',
         gap: scale(8),
       },
-      headerTab: {
-        minHeight: scale(scrollTabMinH),
-        paddingHorizontal: scale(scrollTabPadH),
-        paddingVertical: scale(scrollTabPadV),
-        borderRadius: scale(scrollTabBr),
-        borderWidth: 1.5,
-        borderColor: 'rgba(107,80,56,0.22)',
-        backgroundColor: 'transparent',
-        justifyContent: 'center',
-        alignItems: 'center',
-      },
-      headerTabActive: {
-        backgroundColor: OperationalColors.canvas,
-        borderColor: OperationalColors.primary,
-      },
-      headerTabLabel: {
-        fontSize: scale(13),
-        fontWeight: '700',
-        color: 'rgba(107,80,56,0.8)',
-        textAlign: 'center',
-      },
-      headerTabLabelActive: {
-        color: OperationalColors.primary,
-      },
+
+
+
+
       searchExpandWrap: {
         flex: 1,
         overflow: 'hidden',
       },
-      searchExpandInner: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: 'rgba(248,247,245,0.16)',
-        borderRadius: scale(searchBr),
-        borderWidth: 1,
-        borderColor: 'rgba(107,80,56,0.22)',
-        height: scale(searchH),
-        paddingHorizontal: scale(searchPadH),
-      },
-      searchExpandInput: {
-        flex: 1,
-        color: OperationalColors.primary,
-        fontSize: scale(searchFs),
-        paddingRight: scale(8),
-        height: '100%',
-      },
+
+
       searchCloseBtn: {
         justifyContent: 'center',
         alignItems: 'center',
@@ -2077,12 +1846,7 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
         marginTop: scale(isSmall ? 8 : 10),
         paddingBottom: scale(isSmall ? 6 : 8),
       },
-      sectionTitleInHeader: {
-        fontSize: scale(sectionFont),
-        fontWeight: '700',
-        color: 'rgba(107,80,56,0.8)',
-        letterSpacing: 0.4,
-      },
+
 
       sectionLabelWrap: {
         paddingHorizontal: scale(hPad),
@@ -2210,19 +1974,7 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
         flexWrap: 'wrap',
       },
 
-      colorCard: {
-        borderRadius: scale(cardBr),
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: scale(10),
-        overflow: 'hidden',
-        elevation: 3,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.08,
-        shadowRadius: 4,
-        marginBottom: scale(12),
-      },
+
       colorCardDeco: {
         position: 'absolute',
         width: scale(60),
@@ -2232,45 +1984,15 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
         top: scale(-15),
         right: scale(-15),
       },
-      colorCardText: {
-        fontSize: scale(colorCardLabelFs),
-        fontWeight: '600',
-        textAlign: 'center',
-        color: OperationalColors.text,
-        marginTop: scale(4),
-      },
 
-      itemCard: {
-        backgroundColor: OperationalColors.canvas,
-        borderRadius: scale(itemCardBr),
-        marginBottom: scale(itemCardMb),
-        overflow: 'hidden',
-        elevation: 3,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.08,
-        shadowRadius: 4,
-        alignItems: 'center',
-        paddingBottom: scale(10),
-      },
+
+
       itemTopArea: {
-        alignItems: 'center',
+        alignItems: 'stretch',
         width: '100%',
       },
-      itemLabel: {
-        fontSize: scale(itemLabelFs),
-        fontWeight: '600',
-        color: OperationalColors.text,
-        marginTop: scale(8),
-        paddingHorizontal: scale(6),
-        textAlign: 'center',
-      },
-      itemPrice: {
-        fontSize: scale(itemPriceFs),
-        color: OperationalColors.muted,
-        fontWeight: '500',
-        marginTop: scale(2),
-      },
+
+
       pathText: {
         fontSize: scale(pathTextFs),
         color: OperationalColors.muted,
@@ -2304,25 +2026,11 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
         gap: scale(8),
         marginTop: scale(8),
       },
-      qtyBtn: {
-        backgroundColor: OperationalColors.surfaceAlt,
-        borderRadius: scale(6),
-        paddingHorizontal: scale(10),
-        paddingVertical: scale(6),
-      },
-      qtyBtnText: {
-        fontWeight: '700',
-        color: OperationalColors.text,
-      },
-      qtyNumber: {
-        fontSize: scale(qtyNumberFs),
-        fontWeight: '700',
-        color: OperationalColors.text,
-        minWidth: scale(28),
-        textAlign: 'center',
-      },
+
+
+
       qtyAddBtn: {
-        backgroundColor: '#F2DDCB',
+        backgroundColor: OperationalColors.surfaceAlt,
         borderRadius: scale(8),
         paddingHorizontal: scale(16),
         paddingVertical: scale(4),
@@ -2331,11 +2039,7 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
         alignItems: 'center',
         justifyContent: 'center',
       },
-      addBtnText: {
-        fontSize: scale(addBtnFs),
-        color: OperationalColors.text,
-        fontWeight: '700',
-      },
+
 
       existingQtyBadge: {
         backgroundColor: OperationalColors.canvas,
@@ -2351,41 +2055,14 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
         fontWeight: '600',
       },
 
-      goToCartPanel: {
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: OperationalColors.canvas,
-        paddingTop: scale(10),
-        elevation: 8,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.16,
-        shadowRadius: 8,
-      },
+
       goToCartSpace: {
         height: scale(8),
         width: '100%',
       },
-      goToCartRow: {
-        alignItems: 'center',
-        justifyContent: 'center',
-      },
-      goToCartBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: OperationalColors.primary,
-        borderRadius: scale(goToCartBtnBr),
-        paddingVertical: scale(goToCartBtnPadV),
-        paddingHorizontal: scale(goToCartBtnPadH),
-      },
-      goToCartText: {
-        color: OperationalColors.onPrimary,
-        fontSize: scale(goToCartTextFs),
-        fontWeight: '700',
-      },
+
+
+
       goToCartBadge: {
         marginLeft: scale(10),
         minWidth: scale(goToCartBadgeSize),
@@ -2617,6 +2294,34 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
         color: OperationalColors.text,
         fontSize: scale(presetsRowFs),
         fontWeight: '600',
+      },
+      ...{
+        header: { backgroundColor:OperationalColors.canvas },
+        headerTitle: { fontSize:28, letterSpacing:-1, fontWeight:'700' as const, color:OperationalColors.text, marginTop:20 },
+        backButton: { width:40, minHeight:44, borderWidth:1, borderColor:OperationalColors.border, borderRadius:12, backgroundColor:OperationalColors.surface, alignItems:'center' as const, justifyContent:'center' as const },
+        tableBadge: { minHeight:40, borderWidth:1, borderColor:OperationalColors.border, backgroundColor:OperationalColors.surface, borderRadius:12, padding:10, justifyContent:'center' as const, maxWidth:'45%' as const },
+        tableBadgeText: { color:OperationalColors.primary, fontSize:11 },
+        headerTab: { minHeight:42, borderWidth:1, borderColor:OperationalColors.border, backgroundColor:OperationalColors.surface, borderRadius:10, paddingHorizontal:16, paddingVertical:10, justifyContent:'center' as const },
+        headerTabActive: { backgroundColor:OperationalColors.primary, borderColor:OperationalColors.primary },
+        headerTabLabel: { fontSize:11, color:OperationalColors.muted },
+        headerTabLabelActive: { color:OperationalColors.onPrimary },
+        searchExpandInner: { flexDirection:'row' as const, alignItems:'center' as const, gap:9, borderWidth:1, borderColor:OperationalColors.border, backgroundColor:OperationalColors.surface, borderRadius:11, paddingHorizontal:12 },
+        searchExpandInput: { flex:1, minWidth:0, minHeight:44, fontSize:12, color:OperationalColors.text, paddingVertical:12 },
+        sectionTitleInHeader: { fontSize:9, letterSpacing:1.2, color:OperationalColors.muted, marginTop:16 },
+        colorCard: { backgroundColor:OperationalColors.surface, borderWidth:1, borderColor:OperationalColors.border, borderRadius:16, padding:17, alignItems:'flex-start' as const, justifyContent:'center' as const },
+        colorCardText: { fontSize:11, color:OperationalColors.text, fontWeight:'700' as const },
+        itemCard: { backgroundColor:OperationalColors.surface, borderWidth:1, borderColor:OperationalColors.border, borderRadius:15, overflow:'hidden' as const, marginBottom:12 },
+        itemLabel: { fontSize:13, color:OperationalColors.text, fontWeight:'600' as const, textAlign:'left' as const, paddingHorizontal:12 },
+        itemPrice: { fontSize:11, color:OperationalColors.muted, marginTop:10, paddingHorizontal:12 },
+        addBtn: { backgroundColor:OperationalColors.surfaceAlt, borderRadius:8, minHeight:40, paddingHorizontal:12, paddingVertical:10, justifyContent:'center' as const, alignItems:'center' as const },
+        addBtnText: { fontSize:11, fontWeight:'600' as const, color:OperationalColors.primary },
+        qtyBtn: { backgroundColor:OperationalColors.surfaceAlt },
+        qtyBtnText: { color:OperationalColors.primary },
+        qtyNumber: { color:OperationalColors.primary, fontWeight:'700' as const },
+        goToCartPanel: { flexDirection:'row' as const, alignItems:'center' as const, gap:15, paddingHorizontal:hPad, paddingTop:12, borderTopWidth:1, borderColor:OperationalColors.border, backgroundColor:OperationalColors.surface },
+        goToCartRow: { flexDirection:'row' as const, alignItems:'center' as const },
+        goToCartBtn: { minHeight:44, backgroundColor:OperationalColors.primary, borderRadius:11, paddingHorizontal:20, paddingVertical:13, flexDirection:'row' as const, alignItems:'center' as const, gap:16 },
+        goToCartText: { color:OperationalColors.onPrimary, fontWeight:'600' as const, fontSize:12 },
       },
     }),
   };

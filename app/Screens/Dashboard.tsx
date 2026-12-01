@@ -1,20 +1,10 @@
+import { ReadableText as Text } from '../../components/ReadableText';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
 import { OperationalColors } from '../../constants/operationalTheme';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Dimensions,
-  FlatList,
-  Image,
-  Modal,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  View,
-} from 'react-native';
+import { Animated, Dimensions, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 import { BarChart, LineChart, PieChart } from 'react-native-gifted-charts';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 
@@ -27,8 +17,8 @@ const isSmall  = SH < 680;
 const BASE_W = 393;
 const BASE_H = 852;
 
-const sw = (n: number) => (SW / BASE_W) * n;
-const sh = (n: number) => (SH / BASE_H) * n;
+const sw = (n: number) => Math.min(1.15, Math.max(0.85, SW / BASE_W)) * n;
+const sh = (n: number) => Math.min(1.15, Math.max(0.85, SH / BASE_H)) * n;
 const sc = (n: number, min: number, max: number) => Math.min(max, Math.max(min, sw(n)));
 
 const CARD_WIDTH    = SW - sw(32);
@@ -197,6 +187,9 @@ const AnimatedKPIValue = ({
   rawValue: number;
   suffix?: string;
 }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const count = useCountUp(rawValue, 1400);
   return (
     <Text style={styles.kpiValue} numberOfLines={1} adjustsFontSizeToFit>
@@ -217,6 +210,9 @@ function DrumColumn<T extends string | number>({
   onSelect: (v: T) => void;
   width: number;
 }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const drumStyles = create_drumStyles(OperationalColors);
+
   const ref    = useRef<FlatList>(null);
   const padded = useMemo(
     () => [...Array(PAD).fill(null), ...items, ...Array(PAD).fill(null)] as (T | null)[],
@@ -305,7 +301,7 @@ function DrumColumn<T extends string | number>({
   );
 }
 
-const drumStyles = StyleSheet.create({
+const create_drumStyles = (OperationalColors: AuthColors) => StyleSheet.create({
   highlight: {
     position: 'absolute',
     top: ITEM_H * PAD,
@@ -329,6 +325,10 @@ const DateRangeModal = ({
   dateRange,
   onConfirm,
 }: DateRangeModalProps) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const drStyles = create_drStyles(OperationalColors);
+  const styles = create_styles(OperationalColors);
+
   const [picking, setPicking] = useState<'from' | 'to'>('from');
 
   const [fromMonth, setFromMonth] = useState(0);
@@ -462,14 +462,14 @@ const DateRangeModal = ({
   );
 };
 
-const drStyles = StyleSheet.create({
-  card:           { backgroundColor: OperationalColors.surfaceAlt, borderRadius: BR.xl, overflow: 'hidden', alignSelf: 'center' },
+const create_drStyles = (OperationalColors: AuthColors) => StyleSheet.create({
+  card:           { backgroundColor: OperationalColors.surfaceAlt, borderRadius: 16, overflow: 'hidden', alignSelf: 'center' },
   title:          { textAlign: 'center', fontSize: FS.md, fontWeight: '500', color: OperationalColors.text, paddingTop: SP.lg, paddingBottom: SP.md, paddingHorizontal: SP.xl },
   divider:        { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(0,0,0,0.22)' },
   tabRow:         { flexDirection: 'row', margin: SP.md, backgroundColor: 'rgba(168,139,98,0.12)', borderRadius: BR.md, padding: sw(2) },
   tab:            { flex: 1, paddingVertical: sw(7), borderRadius: BR.sm, alignItems: 'center' },
-  tabActive:      { backgroundColor: OperationalColors.canvas, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: sw(4), shadowOffset: { width: 0, height: sw(1) }, elevation: 2 },
-  tabText:        { fontSize: FS.xs, color: 'rgba(0,0,0,0.40)', fontWeight: '500' },
+  tabActive:      { backgroundColor: OperationalColors.canvas, shadowColor: '#000', shadowOpacity: 0, shadowRadius: sw(4), shadowOffset: { width: 0, height: sw(1) }, elevation: 0 },
+  tabText:        {fontSize:11,color:OperationalColors.muted,textAlign:'center'},
   tabTextActive:  { color: OperationalColors.text },
   drumsRow:       { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: SP.xxs, paddingHorizontal: SP.lg, paddingVertical: SP.sm, backgroundColor: OperationalColors.canvas },
   confirmBtn:     { paddingVertical: SP.lg, alignItems: 'center' },
@@ -496,6 +496,9 @@ const SideDrawer = ({
   onToggleSelect,
   onScrollToChart,
 }: DrawerProps) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const drawerStyles = create_drawerStyles(OperationalColors);
+
   const translateX   = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const [expandedTab, setExpandedTab] = useState<string | null>('Overview');
 
@@ -690,8 +693,8 @@ const SideDrawer = ({
   );
 };
 
-const drawerStyles = StyleSheet.create({
-  panel:                { position: 'absolute', top: 0, left: 0, bottom: 0, width: DRAWER_WIDTH, backgroundColor: OperationalColors.canvas, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: sw(16), shadowOffset: { width: sw(4), height: 0 }, elevation: 10 },
+const create_drawerStyles = (OperationalColors: AuthColors) => StyleSheet.create({
+  panel:                { position: 'absolute', top: 0, left: 0, bottom: 0, width: DRAWER_WIDTH, backgroundColor: OperationalColors.surface, shadowColor: '#000', shadowOpacity: 0, shadowRadius: sw(16), shadowOffset: { width: sw(4), height: 0 }, elevation: 0 },
   drawerHeader:         { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SP.lg, paddingTop: isTablet ? SP.xl : sh(48), paddingBottom: SP.lg, backgroundColor: OperationalColors.surfaceAlt },
   drawerAvatarRing:     { width: SZ.drawerAvatar, height: SZ.drawerAvatar, borderRadius: SZ.drawerAvatar / 2, borderWidth: sw(2), borderColor: OperationalColors.primary, padding: sw(2) },
   drawerAvatar:         { width: '100%', height: '100%', borderRadius: BR.pill },
@@ -721,7 +724,10 @@ const drawerStyles = StyleSheet.create({
 });
 
 // ── Header ─────────────────────────────────────────────────────────────────────
-const Header = ({ onHamburger }: { onHamburger: () => void }) => (
+const Header = ({ onHamburger }: { onHamburger: () => void }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+return ((
   <View style={styles.headerContainer}>
     <TouchableOpacity
       style={styles.hamburger}
@@ -740,10 +746,13 @@ const Header = ({ onHamburger }: { onHamburger: () => void }) => (
       />
     </View>
   </View>
-);
+)); };
 
 // ── Checkbox ───────────────────────────────────────────────────────────────────
-const Checkbox = ({ checked }: CheckboxProps) => (
+const Checkbox = ({ checked }: CheckboxProps) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+return ((
   <View style={[styles.checkboxBox, checked && styles.checkboxBoxChecked]}>
     {checked && (
       <Svg width={sw(14)} height={sw(14)} viewBox="0 0 24 24">
@@ -751,7 +760,7 @@ const Checkbox = ({ checked }: CheckboxProps) => (
       </Svg>
     )}
   </View>
-);
+)); };
 
 // ── Location Modal ─────────────────────────────────────────────────────────────
 const LocationModal = ({
@@ -760,6 +769,9 @@ const LocationModal = ({
   selected,
   onConfirm,
 }: LocationModalProps) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const options = [
     'All Locations',
     'Heaven-One Galle Face',
@@ -814,6 +826,9 @@ const LocationModal = ({
 
 // ── Sales Volume Modal ─────────────────────────────────────────────────────────
 const SalesVolumeModal = ({ visible, onClose }: SalesVolumeModalProps) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const data = [
     { name: 'Heaven-One Galle Face',       value: '150,240.00' },
     { name: 'Heaven - Crescat',            value: '128,900.00' },
@@ -872,9 +887,12 @@ const SalesDistributionExpanded = ({
   onClose: () => void;
   pieData: any[];
   tableData: { color: string; mode: string; pct: string; volume: string }[];
-}) => (
+}) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const expStyles = create_expStyles(OperationalColors);
+return ((
   <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-    <StatusBar barStyle="dark-content" backgroundColor={OperationalColors.onPrimary} />
+    <StatusBar barStyle={appearanceIsDark ? 'light-content' : 'dark-content'} backgroundColor={OperationalColors.canvas} />
     <View style={{ flex: 1, backgroundColor: OperationalColors.canvas }}>
       <View style={expStyles.header}>
         <TouchableOpacity onPress={onClose} style={expStyles.backBtn} activeOpacity={0.7}>
@@ -922,13 +940,13 @@ const SalesDistributionExpanded = ({
       </ScrollView>
     </View>
   </Modal>
-);
+)); };
 
-const expStyles = StyleSheet.create({
+const create_expStyles = (OperationalColors: AuthColors) => StyleSheet.create({
   header:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SP.lg, paddingTop: isTablet ? SP.xl : sh(44), paddingBottom: SP.md },
   backBtn:       { width: sw(44), height: sw(44), justifyContent: 'center', alignItems: 'flex-start' },
   title:         { fontSize: FS.xl, fontWeight: '500', color: OperationalColors.text, textAlign: 'center', lineHeight: sc(28, 22, 36) },
-  scrollContent: { paddingBottom: sh(40), alignItems: 'center' },
+  scrollContent: {padding:22,gap:18},
   chartWrapper:  { marginTop: SP.xl, marginBottom: SP.xxl, alignItems: 'center' },
   divider:       { width: SW - sw(32), height: 1, backgroundColor: 'rgba(0,0,0,0.15)', marginBottom: SP.xl },
   tableHeader:   { flexDirection: 'row', paddingHorizontal: SP.xl, marginBottom: SP.lg, width: '100%' },
@@ -947,6 +965,9 @@ const TopPerformanceExpanded = ({
   visible: boolean;
   onClose: () => void;
 }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const topExpStyles = create_topExpStyles(OperationalColors);
+
   const restaurants = [
     { name: 'Heaven-One Galle Face',       total: 709, breakdown: { takeAway: 130, dining: 155, pickUp: 230, delivery: 194 } },
     { name: 'Heaven - Crescat',            total: 620, breakdown: { takeAway: 180, dining: 125, pickUp: 200, delivery: 115 } },
@@ -965,7 +986,7 @@ const TopPerformanceExpanded = ({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <StatusBar barStyle="dark-content" backgroundColor={OperationalColors.onPrimary} />
+      <StatusBar barStyle={appearanceIsDark ? 'light-content' : 'dark-content'} backgroundColor={OperationalColors.canvas} />
       <View style={{ flex: 1, backgroundColor: OperationalColors.canvas }}>
         <View style={topExpStyles.header}>
           <TouchableOpacity onPress={onClose} style={topExpStyles.backBtn} activeOpacity={0.7}>
@@ -1077,11 +1098,11 @@ const TopPerformanceExpanded = ({
   );
 };
 
-const topExpStyles = StyleSheet.create({
+const create_topExpStyles = (OperationalColors: AuthColors) => StyleSheet.create({
   header:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SP.lg, paddingTop: isTablet ? SP.xl : sh(44), paddingBottom: SP.md, backgroundColor: OperationalColors.canvas },
   backBtn:        { width: sw(44), height: sw(44), justifyContent: 'center', alignItems: 'flex-start' },
   title:          { fontSize: FS.xl, fontWeight: '500', color: OperationalColors.text, textAlign: 'center' },
-  sectionCard:    { backgroundColor: OperationalColors.canvas, borderRadius: BR.lg, paddingVertical: SP.md, marginBottom: SP.xxs },
+  sectionCard:    { backgroundColor: OperationalColors.surface, borderRadius: 16, paddingVertical: SP.md, marginBottom: SP.xxs },
   sectionLabel:   { fontSize: FS.sm, fontWeight: '600', color: OperationalColors.muted, marginBottom: SP.md },
   axisLabel:      { fontSize: FS.xxs, color: OperationalColors.muted, textAlign: 'center' },
   perfRow:        { flexDirection: 'row', alignItems: 'center' },
@@ -1107,6 +1128,9 @@ const PerformanceTab = ({
   selectedCharts: string[];
   chartViewRefs: React.MutableRefObject<Record<string, View | null>>;
 }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const perfStyles = create_perfStyles(OperationalColors);
+
   const tabChartIds = (CHART_REGISTRY['Performance'] || []).map((c) => c.chartId);
   const activeSel   = selectedCharts.filter((id) => tabChartIds.includes(id));
   const showAll     = activeSel.length === 0;
@@ -1199,14 +1223,14 @@ const PerformanceTab = ({
   );
 };
 
-const perfStyles = StyleSheet.create({
+const create_perfStyles = (OperationalColors: AuthColors) => StyleSheet.create({
   warningBanner:  { backgroundColor: 'rgba(250,167,158,0.60)', borderRadius: BR.sm, paddingHorizontal: SP.md, paddingVertical: SP.sm },
   warningText:    { fontSize: FS.sm, lineHeight: sh(20) },
   warningLabel:   { color: '#FF0202', fontWeight: '700', fontSize: FS.sm },
   warningBody:    { color: OperationalColors.text, fontWeight: '500', fontSize: FS.sm },
-  card:           { backgroundColor: OperationalColors.canvas, borderRadius: BR.xxl, padding: SP.lg, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: sw(10), shadowOffset: { width: 0, height: 0 }, elevation: 4 },
+  card:           { backgroundColor: OperationalColors.surface, borderRadius: 16, padding: SP.lg, shadowColor: '#000', shadowOpacity: 0, shadowRadius: sw(10), shadowOffset: { width: 0, height: 0 }, elevation: 0 },
   cardTitle:      { fontSize: FS.md, fontWeight: '500', color: OperationalColors.text, marginBottom: sw(14) },
-  liveOpRow:      { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(168,139,98,0.22)', borderRadius: BR.md, paddingHorizontal: sw(14), paddingVertical: SP.md, marginBottom: SP.md, minHeight: sh(80), shadowColor: OperationalColors.onPrimary, shadowOpacity: 0.08, shadowRadius: SP.xs, shadowOffset: { width: 0, height: sw(2) }, elevation: 2 },
+  liveOpRow:      { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(168,139,98,0.22)', borderRadius: BR.md, paddingHorizontal: sw(14), paddingVertical: SP.md, marginBottom: SP.md, minHeight: sh(80), shadowColor: OperationalColors.onPrimary, shadowOpacity: 0, shadowRadius: SP.xs, shadowOffset: { width: 0, height: sw(2) }, elevation: 0 },
   liveOpLeft:     { flex: 1, justifyContent: 'space-between', alignSelf: 'stretch' },
   liveOpIconBox:  { width: sc(36, 28, 44), height: sc(36, 28, 44), backgroundColor: OperationalColors.canvas, borderRadius: BR.md, justifyContent: 'center', alignItems: 'center', marginBottom: SP.xxs },
   liveOpLabel:    { fontSize: FS.sm, fontWeight: '500', color: OperationalColors.text },
@@ -1235,6 +1259,9 @@ const FoodItemExpanded = ({
   selectedItem: string;
   chartData: { day: string; value: number }[];
 }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const foodExpStyles = create_foodExpStyles(OperationalColors);
+
   const barWidth    = sc(32, 22, 44);
   const spacing     = sc(26, 18, 36);
   const chartHeight = sh(isTablet ? 380 : 300);
@@ -1343,12 +1370,12 @@ const FoodItemExpanded = ({
   );
 };
 
-const foodExpStyles = StyleSheet.create({
+const create_foodExpStyles = (OperationalColors: AuthColors) => StyleSheet.create({
   header:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SP.lg, paddingTop: isTablet ? SP.xl : sh(44), paddingBottom: SP.md, backgroundColor: OperationalColors.canvas },
   backBtn:       { width: sw(44), height: sw(44), justifyContent: 'center', alignItems: 'flex-start' },
   title:         { flex: 1, fontSize: FS.xl, fontWeight: '500', color: OperationalColors.text, textAlign: 'center' },
   summaryRow:    { flexDirection: 'row', gap: SP.md, marginTop: SP.sm },
-  summaryCard:   { flex: 1, backgroundColor: 'rgba(168,139,98,0.18)', borderRadius: BR.lg, padding: sw(14), alignItems: 'center' },
+  summaryCard:   { flex: 1, backgroundColor: 'rgba(168,139,98,0.18)', borderRadius: 16, padding: sw(14), alignItems: 'center' },
   summaryLabel:  { fontSize: FS.xs, color: OperationalColors.muted, fontWeight: '500', marginBottom: SP.xs },
   summaryValue:  { fontSize: sc(17, 14, 22), color: OperationalColors.text, fontWeight: '700' },
   divider:       { height: 1, backgroundColor: 'rgba(0,0,0,0.15)', marginVertical: SP.xl },
@@ -1368,6 +1395,9 @@ const FoodTab = ({
   selectedCharts: string[];
   chartViewRefs: React.MutableRefObject<Record<string, View | null>>;
 }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const foodStyles = create_foodStyles(OperationalColors);
+
   const items = [
     { name: 'Chicken Submarine' },
     { name: 'Mango Juice'       },
@@ -1509,12 +1539,12 @@ const FoodTab = ({
   );
 };
 
-const foodStyles = StyleSheet.create({
-  card:          { backgroundColor: OperationalColors.canvas, borderRadius: sw(30), padding: SP.lg, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: sw(10), shadowOffset: { width: 0, height: 0 }, elevation: 4 },
+const create_foodStyles = (OperationalColors: AuthColors) => StyleSheet.create({
+  card:          { backgroundColor: OperationalColors.surface, borderRadius: 16, padding: SP.lg, shadowColor: '#000', shadowOpacity: 0, shadowRadius: sw(10), shadowOffset: { width: 0, height: 0 }, elevation: 0 },
   cardTitle:     { fontSize: FS.lg, fontWeight: '500', color: OperationalColors.text, marginBottom: sw(14), marginLeft: SP.xxs },
   chip:          { borderRadius: BR.xs, paddingHorizontal: sw(14), paddingVertical: SP.md, minWidth: sc(123, 90, 150), alignItems: 'center', justifyContent: 'center' },
   chipText:      { fontSize: FS.sm, fontWeight: '500', color: OperationalColors.text },
-  expandIconBtn: { width: sc(26, 20, 32), height: sc(26, 20, 32), justifyContent: 'center', alignItems: 'center', backgroundColor: OperationalColors.canvas, borderRadius: BR.xs, borderWidth: 1, borderColor: 'rgba(0,0,0,0.20)', shadowColor: '#000', shadowOpacity: 0.10, shadowRadius: SP.xs, shadowOffset: { width: 0, height: sw(2) }, elevation: 2 },
+  expandIconBtn: { width: sc(26, 20, 32), height: sc(26, 20, 32), justifyContent: 'center', alignItems: 'center', backgroundColor: OperationalColors.canvas, borderRadius: BR.xs, borderWidth: 1, borderColor: 'rgba(0,0,0,0.20)', shadowColor: '#000', shadowOpacity: 0, shadowRadius: SP.xs, shadowOffset: { width: 0, height: sw(2) }, elevation: 0 },
 });
 
 // ── Filter Row ─────────────────────────────────────────────────────────────────
@@ -1523,7 +1553,10 @@ const FilterRow = ({
   locationLabel,
   onDatePress,
   onLocationPress,
-}: FilterRowProps) => (
+}: FilterRowProps) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+return ((
   <View style={styles.filterRow}>
     <TouchableOpacity style={styles.filterPill} onPress={onDatePress}>
       <Svg width={sw(13)} height={sw(13)} viewBox="0 0 24 24">
@@ -1546,10 +1579,13 @@ const FilterRow = ({
       </Svg>
     </TouchableOpacity>
   </View>
-);
+)); };
 
 // ── KPI Cards ─────────────────────────────────────────────────────────────────
 const KPICards = ({ onSalesVolumePress }: KPICardsProps) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const [showMore, setShowMore] = useState(false);
   const innerCardW = (CARD_WIDTH - sw(32) - SP.md) / 2;
 
@@ -1684,6 +1720,9 @@ const KPICards = ({ onSalesVolumePress }: KPICardsProps) => {
 
 // ── Sales Volume Chart ─────────────────────────────────────────────────────────
 const SalesVolumeChart = () => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const barWidth    = sc(12, 8, 18);
   const spacing     = sc(14, 10, 20);
   const barSpacing  = sw(2);
@@ -1773,6 +1812,9 @@ const SalesVolumeChart = () => {
 
 // ── Sales Distribution Card ────────────────────────────────────────────────────
 const SalesDistributionCard = () => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const [expandedVisible, setExpandedVisible] = useState(false);
   const radius      = sc(isTablet ? 95 : isSmall ? 65 : 80,  50, 120);
   const innerRadius = sc(isTablet ? 58 : isSmall ? 38 : 48,  30, 75);
@@ -1849,6 +1891,9 @@ const SalesDistributionCard = () => {
 
 // ── Top Performance Card ───────────────────────────────────────────────────────
 const TopPerformanceCard = () => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const [expandedVisible, setExpandedVisible] = useState(false);
   const LABEL_W  = sc(isTablet ? 130 : 100, 80, 150);
   const GAP      = SP.sm;
@@ -1912,6 +1957,9 @@ const TopPerformanceCard = () => {
 
 // ── Payment Type Card ──────────────────────────────────────────────────────────
 const PaymentTypeCard = () => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const radius      = sc(isTablet ? 110 : 90, 60, 130);
   const innerRadius = sc(isTablet ? 65  : 54, 36, 78);
 
@@ -1978,6 +2026,9 @@ const PaymentTypeCard = () => {
 
 // ── Monthly Sales Trend ────────────────────────────────────────────────────────
 const MonthlySalesTrend = () => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const chartH      = sh(isTablet ? 220 : isSmall ? 130 : 170);
   const pointW      = sc(isTablet ? 60 : 50, 36, 70);
   const maxValue    = 160000;
@@ -2066,6 +2117,9 @@ const OverviewTab = ({
   chartViewRefs: React.MutableRefObject<Record<string, View | null>>;
   selectedCharts: string[];
 }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const tabChartIds = (CHART_REGISTRY['Overview'] || []).map((c) => c.chartId);
   const activeSel   = selectedCharts.filter((id) => tabChartIds.includes(id));
   const showAll     = activeSel.length === 0;
@@ -2147,6 +2201,9 @@ const StarRating = ({ rating }: { rating: number }) => {
 
 // ── Review Bar Chart ───────────────────────────────────────────────────────────
 const ReviewBarChart = ({ data }: { data: { star: number; count: number }[] }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const custStyles = create_custStyles(OperationalColors);
+
   const MAX_COUNT = 200;
   const TRACK_W   = CARD_WIDTH - sw(32) - sw(56) - sw(36) - SP.md;
   const BAR_H     = sc(12, 8, 16);
@@ -2185,6 +2242,9 @@ const CustomersTab = ({
   chartViewRefs: React.MutableRefObject<Record<string, View | null>>;
   selectedCharts: string[];
 }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const custStyles = create_custStyles(OperationalColors);
+
   const restaurants = [
     { name: 'Heaven-One Galle Face',       rating: 4.6, reviewCount: 1254, barData: [{ star: 5, count: 117 }, { star: 4, count: 150 }, { star: 3, count: 76 }, { star: 2, count: 42 }, { star: 1, count: 11 }] },
     { name: 'Heaven - Crescat',            rating: 4.5, reviewCount: 1254, barData: [{ star: 5, count: 117 }, { star: 4, count: 150 }, { star: 3, count: 76 }, { star: 2, count: 42 }, { star: 1, count: 11 }] },
@@ -2263,8 +2323,8 @@ const CustomersTab = ({
   );
 };
 
-const custStyles = StyleSheet.create({
-  reviewsCard:           { backgroundColor: OperationalColors.canvas, borderRadius: BR.xxl, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: sw(10), shadowOffset: { width: 0, height: 0 }, elevation: 4 },
+const create_custStyles = (OperationalColors: AuthColors) => StyleSheet.create({
+  reviewsCard:           { backgroundColor: OperationalColors.surface, borderRadius: 16, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0, shadowRadius: sw(10), shadowOffset: { width: 0, height: 0 }, elevation: 0 },
   reviewsCardHeader:     { backgroundColor: 'rgba(168,139,98,0.34)', paddingHorizontal: SP.lg, paddingVertical: sw(14) },
   reviewsCardHeaderText: { fontSize: FS.md, fontWeight: '500', color: OperationalColors.text },
   restaurantName:        { fontSize: FS.md, fontWeight: '400', color: OperationalColors.text, marginTop: SP.sm },
@@ -2276,7 +2336,7 @@ const custStyles = StyleSheet.create({
   chartFill:             { backgroundColor: OperationalColors.accentSoft, borderRadius: sw(2) },
   chartCountLabel:       { fontSize: FS.xxs, color: OperationalColors.muted, width: sw(24), textAlign: 'right' },
   chartXLabel:           { fontSize: FS.xxs, color: OperationalColors.muted, textAlign: 'center' },
-  reviewCard:            { flexDirection: 'row', backgroundColor: OperationalColors.canvas, borderRadius: BR.xxl, padding: SP.lg, gap: SP.md, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: sw(10), shadowOffset: { width: 0, height: 0 }, elevation: 4, marginBottom: SP.lg },
+  reviewCard:            { flexDirection: 'row', backgroundColor: OperationalColors.surface, borderRadius: 16, padding: SP.lg, gap: SP.md, shadowColor: '#000', shadowOpacity: 0, shadowRadius: sw(10), shadowOffset: { width: 0, height: 0 }, elevation: 0, marginBottom: SP.lg },
   reviewAvatar:          { width: sc(52, 40, 64), height: sc(52, 40, 64), borderRadius: BR.md, backgroundColor: OperationalColors.border, flexShrink: 0 },
   reviewerName:          { fontSize: FS.md, fontWeight: '700', color: OperationalColors.text },
   reviewMeta:            { fontSize: FS.sm, fontWeight: '700', color: 'rgba(0,0,0,0.50)', marginTop: sw(2) },
@@ -2292,6 +2352,9 @@ const TabBar = ({
   active: string;
   onTabChange: (t: string) => void;
 }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const tabs = ['Overview', 'Customers', 'Food', 'Performance'];
   return (
     <View style={styles.tabBarWrapper}>
@@ -2313,7 +2376,9 @@ const TabBar = ({
 };
 
 // ── AI Chat FAB Robot Icon ─────────────────────────────────────────────────────
-const RobotIcon = ({ size }: { size: number }) => (
+const RobotIcon = ({ size }: { size: number }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+return ((
   <Svg width={size} height={size} viewBox="0 0 64 64">
     {/* Antenna */}
     <Line x1={32} y1={6} x2={32} y2={14} stroke={OperationalColors.onPrimary} strokeWidth={3} strokeLinecap="round" />
@@ -2336,10 +2401,13 @@ const RobotIcon = ({ size }: { size: number }) => (
     <Rect x={6}  y={44} width={10} height={6} rx={3} fill={OperationalColors.onPrimary} opacity={0.85} />
     <Rect x={48} y={44} width={10} height={6} rx={3} fill={OperationalColors.onPrimary} opacity={0.85} />
   </Svg>
-);
+)); };
 
 // ── AI Chat FAB ────────────────────────────────────────────────────────────────
 const AIChatFAB = ({ onPress }: { onPress: () => void }) => {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const fabStyles = create_fabStyles(OperationalColors);
+
   const pulseAnim  = useRef(new Animated.Value(1)).current;
   const glowAnim   = useRef(new Animated.Value(0)).current;
 
@@ -2433,7 +2501,7 @@ const AIChatFAB = ({ onPress }: { onPress: () => void }) => {
   );
 };
 
-const fabStyles = StyleSheet.create({
+const create_fabStyles = (OperationalColors: AuthColors) => StyleSheet.create({
   fabContainer: {
     position: 'absolute',
     bottom: sh(32),
@@ -2450,10 +2518,10 @@ const fabStyles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: OperationalColors.primary,
-    shadowOpacity: 0.55,
+    shadowOpacity: 0,
     shadowRadius: sw(12),
     shadowOffset: { width: 0, height: sw(4) },
-    elevation: 10,
+    elevation: 0,
   },
   fabLabel: {
     marginTop: sw(5),
@@ -2472,6 +2540,9 @@ const fabStyles = StyleSheet.create({
 
 // ── Root Screen ────────────────────────────────────────────────────────────────
 export default function DashboardScreen() {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const router = useRouter();
 
   const [activeTab,               setActiveTab              ] = useState('Overview');
@@ -2557,7 +2628,7 @@ export default function DashboardScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView edges={['top','left','right']} style={styles.screen}>
       <StatusBar barStyle="dark-content" backgroundColor={OperationalColors.onPrimary} />
 
       <View style={styles.topArea}>
@@ -2630,42 +2701,42 @@ export default function DashboardScreen() {
         onToggleSelect={handleToggleSelect}
         onScrollToChart={handleScrollToChart}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
 // ── Global styles ──────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
+const create_styles = (OperationalColors: AuthColors) => StyleSheet.create({
   screen:             { flex: 1, backgroundColor: OperationalColors.canvas },
-  topArea:            { backgroundColor: OperationalColors.canvas, elevation: 2, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: SP.xxs, shadowOffset: { width: 0, height: sw(2) } },
+  topArea:            {backgroundColor:OperationalColors.canvas,borderBottomWidth:1,borderColor:OperationalColors.border},
 
   // Header
-  headerContainer:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SP.lg, paddingTop: isTablet ? sw(14) : sh(30), paddingBottom: isTablet ? SP.md : SP.sm, backgroundColor: OperationalColors.canvas },
+  headerContainer:    {flexDirection:'row',alignItems:'center',paddingHorizontal:22,paddingTop:18,paddingBottom:22,backgroundColor:OperationalColors.canvas},
   hamburger:          { width: HEADER_SIDE_W, gap: sw(5) },
   hamLine:            { width: SZ.hamLineW, height: SZ.hamLineH, backgroundColor: OperationalColors.text, borderRadius: sw(1) },
-  headerTitle:        { flex: 1, textAlign: 'center', fontSize: FS.xl, fontWeight: '700', color: OperationalColors.text },
+  headerTitle:        {flex:1,textAlign:'center',fontSize:27,fontWeight:'700',letterSpacing:-1,color:OperationalColors.text},
   avatarRing:         { width: HEADER_SIDE_W, height: HEADER_SIDE_W, borderRadius: HEADER_SIDE_W / 2, borderWidth: sw(2), borderColor: OperationalColors.primary, padding: sw(2), alignSelf: 'flex-end' },
   avatar:             { width: '100%', height: '100%', borderRadius: BR.pill, backgroundColor: OperationalColors.border },
 
   // Tab bar
-  tabBarWrapper:      { flexDirection: 'row', alignItems: 'stretch', marginHorizontal: SP.lg, marginBottom: SP.md, backgroundColor: OperationalColors.surfaceAlt, borderRadius: BR.md, padding: SP.xxs },
-  tabItem:            { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: SP.sm, borderRadius: BR.md },
+  tabBarWrapper:      {flexDirection:'row',alignItems:'stretch',marginHorizontal:22,marginBottom:12,backgroundColor:OperationalColors.surfaceAlt,borderRadius:11,padding:4},
+  tabItem:            {flex:1,justifyContent:'center',alignItems:'center',paddingVertical:12,borderRadius:8},
   activeTab:          { backgroundColor: OperationalColors.primary },
   activeTabText:      { color: OperationalColors.onPrimary, fontWeight: '600' },
-  tabText:            { fontSize: FS.sm, fontWeight: '500', color: OperationalColors.text, textAlign: 'center' },
+  tabText:            {fontSize:11,color:OperationalColors.muted,textAlign:'center'},
 
   // Filter row
   filterRow:          { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: SP.lg, paddingVertical: SP.md, backgroundColor: OperationalColors.canvas },
-  filterPill:         { flexDirection: 'row', alignItems: 'center', gap: SP.xs, backgroundColor: OperationalColors.canvas, borderRadius: sw(20), paddingHorizontal: SP.md, paddingVertical: sw(7), borderWidth: 1, borderColor: OperationalColors.border, maxWidth: (CARD_WIDTH - SP.md) / 2 },
+  filterPill:         {flexDirection:'row',alignItems:'center',gap:8,backgroundColor:OperationalColors.surface,borderWidth:1,borderColor:OperationalColors.border,borderRadius:10,paddingHorizontal:12,paddingVertical:11,maxWidth:'48%'},
   filterText:         { fontSize: FS.xs, fontWeight: '500', color: OperationalColors.text, flexShrink: 1 },
 
   // Scroll content
-  scrollContent:      { padding: SP.lg, gap: SP.lg },
+  scrollContent:      {padding:22,gap:18},
 
   // KPI
-  kpiOuterCard:       { backgroundColor: OperationalColors.canvas, borderRadius: BR.xl, padding: SP.lg, shadowColor: '#000', shadowOpacity: 0.10, shadowRadius: SP.sm, shadowOffset: { width: 0, height: sw(2) }, elevation: 3 },
+  kpiOuterCard:       {backgroundColor:OperationalColors.surface,borderWidth:1,borderColor:OperationalColors.border,borderRadius:17,padding:18},
   kpiGrid:            { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: SP.md },
-  kpiInnerCard:       { borderRadius: BR.lg, padding: SP.md, minHeight: sh(isTablet ? 150 : 130) },
+  kpiInnerCard:       { borderRadius: 16, padding: SP.md, minHeight: sh(isTablet ? 150 : 130) },
   kpiIconBadgeRow:    { flexDirection: 'row', alignItems: 'center', gap: SP.sm, marginBottom: SP.md },
   kpiIconBox:         { width: SZ.iconBox, height: SZ.iconBox, backgroundColor: 'rgba(248,247,245,0.80)', borderRadius: BR.sm, justifyContent: 'center', alignItems: 'center' },
   kpiBadge:           { fontSize: FS.xs, fontWeight: '700', color: OperationalColors.text },
@@ -2674,11 +2745,11 @@ const styles = StyleSheet.create({
   kpiSubRow:          { flexDirection: 'row', alignItems: 'center', gap: SP.xxs },
   kpiSub:             { fontSize: FS.xxs, color: 'rgba(0,0,0,0.55)', fontWeight: '500', flexShrink: 1 },
   kpiMoreRow:         { alignItems: 'flex-end', marginTop: SP.md },
-  moreBtn:            { flexDirection: 'row', alignItems: 'center', gap: SP.xxs, backgroundColor: OperationalColors.canvas, borderRadius: sw(10), paddingHorizontal: SZ.moreBtn.paddingH, paddingVertical: SZ.moreBtn.paddingV, borderWidth: 1, borderColor: OperationalColors.border, shadowColor: '#000', shadowOpacity: 0.10, shadowRadius: SP.xxs, shadowOffset: { width: 0, height: sw(2) }, elevation: 2 },
+  moreBtn:            { flexDirection: 'row', alignItems: 'center', gap: SP.xxs, backgroundColor: OperationalColors.canvas, borderRadius: sw(10), paddingHorizontal: SZ.moreBtn.paddingH, paddingVertical: SZ.moreBtn.paddingV, borderWidth: 1, borderColor: OperationalColors.border, shadowColor: '#000', shadowOpacity: 0, shadowRadius: SP.xxs, shadowOffset: { width: 0, height: sw(2) }, elevation: 0 },
   moreBtnText:        { fontSize: FS.sm, color: OperationalColors.text, fontWeight: '500' },
 
   // Section card
-  sectionCard:        { backgroundColor: OperationalColors.canvas, borderRadius: BR.xl, padding: SP.lg, shadowColor: '#000', shadowOpacity: 0.10, shadowRadius: SP.sm, shadowOffset: { width: 0, height: sw(2) }, elevation: 3 },
+  sectionCard:        { backgroundColor: OperationalColors.surface, borderRadius: 16, padding: SP.lg, shadowColor: '#000', shadowOpacity: 0, shadowRadius: SP.sm, shadowOffset: { width: 0, height: sw(2) }, elevation: 0 },
   sectionTitle:       { fontSize: FS.md, fontWeight: '600', color: OperationalColors.text, marginBottom: SP.md },
   cardHeaderRow:      { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SP.md },
   expandBtn:          { width: SZ.expandBtn, height: SZ.expandBtn, justifyContent: 'center', alignItems: 'center', backgroundColor: OperationalColors.surfaceAlt, borderRadius: BR.xs },
@@ -2713,7 +2784,7 @@ const styles = StyleSheet.create({
 
   // Modals
   modalOverlay:       { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center', padding: SP.xl },
-  modalCard:          { width: '100%', maxWidth: sw(420), backgroundColor: OperationalColors.canvas, borderRadius: sw(24), padding: SP.xl },
+  modalCard:          { width: '100%', maxWidth: sw(420), backgroundColor: OperationalColors.surface, borderRadius: 16, padding: SP.xl },
   modalTitle:         { fontSize: FS.lg, fontWeight: '700', color: OperationalColors.text, marginBottom: SP.lg },
   confirmBtn:         { backgroundColor: OperationalColors.primary, borderRadius: sw(24), paddingVertical: sw(14), alignItems: 'center', marginTop: SP.lg },
   confirmBtnText:     { color: OperationalColors.onPrimary, fontSize: FS.md, fontWeight: '600' },
@@ -2731,3 +2802,14 @@ const styles = StyleSheet.create({
   svTrack:            { height: sw(10), borderRadius: sw(5), backgroundColor: 'rgba(114,86,60,0.12)', overflow: 'hidden' },
   svFill:             { height: '100%', backgroundColor: OperationalColors.primary, borderRadius: sw(5) },
 });
+const drumStyles = create_drumStyles(OperationalColors);
+const drStyles = create_drStyles(OperationalColors);
+const drawerStyles = create_drawerStyles(OperationalColors);
+const expStyles = create_expStyles(OperationalColors);
+const topExpStyles = create_topExpStyles(OperationalColors);
+const perfStyles = create_perfStyles(OperationalColors);
+const foodExpStyles = create_foodExpStyles(OperationalColors);
+const foodStyles = create_foodStyles(OperationalColors);
+const custStyles = create_custStyles(OperationalColors);
+const fabStyles = create_fabStyles(OperationalColors);
+const styles = create_styles(OperationalColors);

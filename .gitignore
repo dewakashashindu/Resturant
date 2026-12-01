@@ -44,3 +44,10 @@ app-example
 # Custom ignored files
 .env
 backend/node.exe
+
+# Android / Expo native build artifacts
+android/build/
+android/app/build/
+android/.gradle/
+modules/**/android/build/
+modules/**/android/.gradle/

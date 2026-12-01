@@ -1,3 +1,5 @@
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
+import { kdsColour, kdsStyles, kdsPalette } from '../../constants/kdsAppearance';
 import { OperationalColors } from '../../constants/operationalTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -28,7 +30,7 @@ import { useKdsLayout } from '../../services/kdsLayout';
 // Every number comes from Tbl_KOTBOTHeder for that day only, classified with
 // the same thresholds the live board uses (To Do minutes, In Progress %).
 
-const COLORS = {
+const LIGHT_KDS_COLORS = {
   background: OperationalColors.canvas,
   navy: OperationalColors.primary,
   text: OperationalColors.primary,
@@ -39,6 +41,7 @@ const COLORS = {
   green: '#2B9662',
   white: OperationalColors.onPrimary,
 };
+const COLORS = LIGHT_KDS_COLORS;
 
 /** One phase (To Do or In Progress) of the day, split by severity. */
 type PhaseKpi = {
@@ -151,6 +154,10 @@ type KpiCardProps = {
 };
 
 function KpiCard({ label, phase, percent, count, caption, tone, width, empty, subtle }: KpiCardProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+  const styles = create_styles(COLORS, OperationalColors, kdsIsDark);
+
   const toneStyle = tone === 'amber'
     ? styles.cardAmber
     : tone === 'red' ? styles.cardRed : tone === 'green' ? styles.cardGreen : styles.cardNavy;
@@ -178,6 +185,10 @@ function KpiCard({ label, phase, percent, count, caption, tone, width, empty, su
 
 // ─── Screen ─────────────────────────────────────────────────────────────────
 export default function KdsDayReportScreen() {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+  const styles = create_styles(COLORS, OperationalColors, kdsIsDark);
+
   const router = useRouter();
   const params = useLocalSearchParams<{ type?: string; date?: string }>();
   const layout = useKdsLayout();
@@ -253,7 +264,7 @@ export default function KdsDayReportScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.navy} />
+      <StatusBar barStyle={kdsIsDark ? 'light-content' : 'light-content'} backgroundColor={COLORS.navy} />
 
       {/* ── Header ── */}
       <View
@@ -491,7 +502,7 @@ export default function KdsDayReportScreen() {
 }
 
 // ─── Styles ─────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
+const create_styles = (COLORS: typeof LIGHT_KDS_COLORS, OperationalColors: AuthColors, dark: boolean) => StyleSheet.create(kdsStyles({
   screen: { flex: 1, backgroundColor: COLORS.background },
 
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.navy },
@@ -587,4 +598,6 @@ const styles = StyleSheet.create({
   errorText: { flex: 1, fontSize: 10, color: COLORS.red, fontWeight: '700' },
 
   footnote: { fontSize: 8, color: COLORS.textMuted, lineHeight: 12, marginTop: 2, marginLeft: 2 },
-});
+}, dark, OperationalColors));
+
+const styles = create_styles(LIGHT_KDS_COLORS, OperationalColors, false);

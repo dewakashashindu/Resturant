@@ -1,18 +1,12 @@
+import { ReadableText as Text } from '../../components/ReadableText';
+import { AppAlert } from '../../services/appAlert';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Tabs, useRouter } from 'expo-router';
-import React, { useCallback } from 'react';
-import {
-  Alert,
-  Platform,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import React, { useCallback, useMemo } from 'react';
+import { Alert, Platform, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { OperationalColors as C } from '../../constants/operationalTheme';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
 import { useNotificationStore } from '../../services/notificationStore';
 import { performLogout } from '../../services/sessionActions';
 
@@ -42,6 +36,8 @@ function useBreakpoint() {
 
 function CustomBottomBar({ state, navigation }: BottomTabBarProps) {
   const router = useRouter();
+  const { colors: C } = useAuthTheme();
+  const styles = useMemo(() => createStyles(C), [C]);
   const insets = useSafeAreaInsets();
   const unreadCount = useNotificationStore((s) => s.unreadCount());
   const { iconSize, textSize, navContentHeight, isTablet } = useBreakpoint();
@@ -56,7 +52,7 @@ function CustomBottomBar({ state, navigation }: BottomTabBarProps) {
   }, [router]);
 
   const confirmLogout = useCallback(() => {
-    Alert.alert('Logout', 'Are you sure?', [
+    AppAlert.alert('Logout', 'Are you sure?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Logout', style: 'destructive', onPress: () => void handleLogout() },
     ]);
@@ -168,9 +164,9 @@ export default function TabLayout() {
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
+const createStyles = (C: AuthColors) => {
 const BAR_COLOR = C.surface;
-
-const styles = StyleSheet.create({
+return StyleSheet.create({
   // Wrapper fills the gap behind the rounded corners with the same colour,
   // so the screen background never bleeds through on either platform.
   bottomNavWrapper: {
@@ -246,3 +242,4 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(248,247,245,0.25)',
   },
 });
+};

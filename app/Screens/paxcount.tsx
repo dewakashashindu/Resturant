@@ -1,20 +1,11 @@
-import { OperationalColors } from '../../constants/operationalTheme';
+import { ReadableText as Text } from '../../components/ReadableText';
+import { AppAlert } from '../../services/appAlert';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
+import { OrderSetupForm } from '../../components/OrderSetupForm';
+import { AuthTextInput } from '../../components/AuthKeyboardForm';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Platform,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { apiClient } from '../../services/api';
 import { CartItem, useCartStore } from '../../services/cartStore';
 import { useMenuSessionStore } from '../../services/menuSessionStore';
@@ -28,8 +19,10 @@ export default function PaxCountScreen() {
   const setDiningSession = useMenuSessionStore((state) => state.setDiningSession);
   const clearDiningSession = useMenuSessionStore((state) => state.clearDiningSession);
   const saveCartItems = useMenuSessionStore((state) => state.saveCartItems);
-  const { width, height } = useWindowDimensions();
-  
+  const { width, fontScale } = useWindowDimensions();
+  const { colors: C, isDark } = useAuthTheme();
+  const styles = makeStyles(C);
+
   // Receives both regular Dining navigation and the Menu Card table flow.
   const {
     tableName,
@@ -57,26 +50,6 @@ export default function PaxCountScreen() {
   const [foreignPax, setForeignPax] = useState(() => String(existingForeignPax ?? ''));
   const [continuing, setContinuing] = useState(false);
 
-  const isTablet = width  >= 600;
-  const isSmall  = height < 700;
-
-  // ── RESPONSIVE VALUES ──
-  const hPad          = isTablet ? 24 : 16;
-  const headerMT      = Platform.OS === 'android' ? (isTablet ? 20 : 16) : 10;
-  const headerTitleFs = isTablet ? 32 : 24;
-  const backIconSize  = isTablet ? 56 : 44;
-
-  const cardW         = isTablet ? width * 0.90 : width - hPad * 2;
-  const innerPad      = isTablet ? 32 : 24;
-
-  const tableImgSize  = isTablet ? 140 : isSmall ? 90  : 110;
-  const imgMB         = isTablet ? 40  : isSmall ? 20  : 30;
-  const inputH        = isTablet ? 60  : isSmall ? 48  : 54;
-  const inputFs       = isTablet ? 20  : isSmall ? 15  : 17;
-  const btnH          = isTablet ? 60  : isSmall ? 48  : 54;
-  const btnFs         = isTablet ? 22  : isSmall ? 17  : 20;
-  const inputMB       = isTablet ? 16  : isSmall ? 10  : 12;
-  
   // Validates that at least one of the inputs contains text
   const canContinue = localPax.trim() !== '' || foreignPax.trim() !== '';
   const activeExistingInvoiceNo = String(existingInvoiceNo ?? '').trim();
@@ -111,7 +84,7 @@ export default function PaxCountScreen() {
           : [];
 
         if (!invoiceNo || existingItems.length === 0) {
-          Alert.alert('Bill unavailable', 'The selected table bill is no longer available. Please select the table again.');
+          AppAlert.alert('Bill unavailable', 'The selected table bill is no longer available. Please select the table again.');
           return;
         }
 
@@ -148,7 +121,7 @@ export default function PaxCountScreen() {
         saveCartItems(existingItems);
         router.push('/menu/menu_welcome');
       } catch {
-        Alert.alert('Bill unavailable', 'Unable to load the selected table bill. Please try again.');
+        AppAlert.alert('Bill unavailable', 'Unable to load the selected table bill. Please try again.');
       } finally {
         setContinuing(false);
       }
@@ -191,163 +164,29 @@ export default function PaxCountScreen() {
     });
   };
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={OperationalColors.onPrimary} barStyle="dark-content" />
-
-      {/* ── BACK BUTTON (absolute) ── */}
-      <TouchableOpacity
-        style={styles.backButtonAbsolute}
-        onPress={() => router.back()}
-      >
-        <Image
-          source={require('../../assets/icons/blackback.png')}
-          style={{ width: backIconSize, height: backIconSize }}
-          resizeMode="contain"
-        />
-      </TouchableOpacity>
-
-      {/* ── WRAPPER ── */}
-      <View style={styles.contentWrapper}>
-
-        {/* ── HEADER ── */}
-        <View style={[styles.header, { marginTop: headerMT, paddingHorizontal: hPad }]}>
-          <Text style={[styles.headerTitle, { fontSize: headerTitleFs }]}>
-            Pax Count
-          </Text>
-        </View>
-
-        {/* ── MAIN CARD ── */}
-        <View style={[styles.mainCard, { width: cardW, padding: innerPad }]}>
-
-          {/* Table Image */}
-          <Image
-            source={require('../../assets/images/blacktable.png')}
-            style={[
-              styles.tableImage,
-              { width: tableImgSize, height: tableImgSize, marginBottom: imgMB },
-            ]}
-            resizeMode="contain"
-          />
-
-          {/* Local Pax Input */}
-          <TextInput
-            placeholder="Local Pax"
-            placeholderTextColor="rgba(0,0,0,0.4)"
-            value={localPax}
-            onChangeText={setLocalPax}
-            keyboardType="numeric"
-            style={[
-              styles.input,
-              { height: inputH, fontSize: inputFs, marginBottom: inputMB },
-            ]}
-          />
-
-          {/* Foreign Pax Input */}
-          <TextInput
-            placeholder="Foreign Pax"
-            placeholderTextColor="rgba(0,0,0,0.4)"
-            value={foreignPax}
-            onChangeText={setForeignPax}
-            keyboardType="numeric"
-            style={[
-              styles.input,
-              { height: inputH, fontSize: inputFs, marginBottom: inputMB },
-            ]}
-          />
-
-          {/* Confirm Button */}
-          <TouchableOpacity
-            style={[
-              styles.nextButton, 
-              { height: btnH, marginTop: isSmall ? 8 : 12 },
-              (!canContinue || continuing) && styles.disabledButton,
-            ]}
-            activeOpacity={0.8}
-            onPress={() => void handleConfirm()}
-            disabled={!canContinue || continuing}
-          >
-            {continuing ? (
-              <ActivityIndicator color={OperationalColors.onPrimary} />
-            ) : (
-              <Text style={[styles.nextText, { fontSize: btnFs }]}>Confirm</Text>
-            )}
-           
-          </TouchableOpacity>
-
-        </View>
-      </View>
-    </SafeAreaView>
-  );
+  const parsedTotal = Number(localPax || '0') + Number(foreignPax || '0');
+  const totalLabel = /^\d*$/.test(localPax) && /^\d*$/.test(foreignPax) && Number.isSafeInteger(parsedTotal) ? String(parsedTotal) : '—';
+  return <OrderSetupForm guests onBack={() => router.back()}>
+    <View style={styles.badge}><Text style={{color:C.primary,fontSize:11}}>{String(tableName ?? '').trim() || 'Selected table'}{floor ? ` · ${floor}` : ''}</Text></View>
+    <View style={{flexDirection:width>=360 && fontScale<=1.3?'row':'column',gap:13}}>
+      <View style={{flex:1,minWidth:0}}><Text style={styles.label}>Local guests</Text><AuthTextInput accessibilityLabel="Local guests" placeholder="0" placeholderTextColor={C.muted} keyboardAppearance={isDark?'dark':'light'} value={localPax} onChangeText={setLocalPax} keyboardType="numeric" editable={!continuing} style={styles.input}/></View>
+      <View style={{flex:1,minWidth:0}}><Text style={styles.label}>Foreign guests</Text><AuthTextInput accessibilityLabel="Foreign guests" placeholder="0" placeholderTextColor={C.muted} keyboardAppearance={isDark?'dark':'light'} value={foreignPax} onChangeText={setForeignPax} keyboardType="numeric" editable={!continuing} style={styles.input}/></View>
+    </View>
+    <View style={styles.total}><Text style={{color:C.muted,fontSize:11}}>Total guests</Text><Text style={{color:C.text,fontSize:23,fontWeight:'700'}}>{totalLabel}</Text></View>
+    <TouchableOpacity accessibilityRole="button" accessibilityState={{disabled:!canContinue||continuing,busy:continuing}} style={[styles.button,(!canContinue||continuing)&&{opacity:0.4}]} disabled={!canContinue||continuing} onPress={() => void handleConfirm()}>
+      {continuing ? <ActivityIndicator color={C.onPrimary}/> : <><Text style={styles.buttonText}>Confirm & continue</Text><Text style={styles.buttonText}>→</Text></>}
+    </TouchableOpacity>
+    <Text style={styles.note}>Continue to the menu when guest details are ready.</Text>
+  </OrderSetupForm>;
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: OperationalColors.canvas,
-  },
-  backButtonAbsolute: {
-    position: 'absolute',
-    left: 24,
-    top: 100,
-    zIndex: 10,
-  },
-  contentWrapper: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 16,
-    paddingBottom: 16,
-  },
-  headerTitle: {
-    fontWeight: '600',
-    color: OperationalColors.text,
-  },
-  mainCard: {
-    backgroundColor: OperationalColors.canvas,
-    borderRadius: 16,
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    alignItems: 'center',
-  },
-  tableImage: {
-    alignSelf: 'center',
-  },
-  input: {
-    width: '100%',
-    borderWidth: 1.5,
-    borderColor: OperationalColors.primary,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    color: OperationalColors.text,
-    backgroundColor: OperationalColors.canvas,
-  },
-  nextButton: {
-    width: '100%',
-    backgroundColor: OperationalColors.primary,
-    borderRadius: 10,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 10,
-  },
-  disabledButton: {
-    backgroundColor: OperationalColors.surfaceAlt, // Greys out slightly if inputs are empty
-  },
-  nextText: {
-    color: OperationalColors.onPrimary,
-    fontWeight: '700',
-  },
-  checkIcon: {
-    color: OperationalColors.onPrimary,
-    fontWeight: '700',
-  },
+const makeStyles = (C: AuthColors) => StyleSheet.create({
+  label: { fontSize:11, fontWeight:'600', color:C.text, marginBottom:9 },
+  input: { width:'100%', minHeight:48, borderWidth:1, borderColor:C.border, borderRadius:10, paddingHorizontal:14, paddingVertical:13, backgroundColor:C.canvas, color:C.text, fontSize:13 },
+  hint: { fontSize:10, color:C.muted, lineHeight:18, marginTop:8 },
+  button: { width:'100%', minHeight:47, padding:14, backgroundColor:C.primary, borderRadius:10, flexDirection:'row', justifyContent:'space-between', alignItems:'center', gap:10, marginTop:23 },
+  buttonText: { color:C.onPrimary, fontSize:12, fontWeight:'600', flexShrink:1 },
+  note: { fontSize:10, lineHeight:18, color:C.muted, textAlign:'center', marginTop:14 },
+  badge: { padding:12, backgroundColor:C.surfaceAlt, borderRadius:10, marginBottom:24 },
+  total: { flexDirection:'row', alignItems:'center', justifyContent:'space-between', gap:12, borderTopWidth:1, borderColor:C.border, paddingTop:18, marginTop:22 },
 });

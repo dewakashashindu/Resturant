@@ -1,22 +1,11 @@
+import { ReadableText as Text } from '../../components/ReadableText';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
+import { AppAlert } from '../../services/appAlert';
 import { OperationalColors } from '../../constants/operationalTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Image,
-  PanResponder,
-  Platform,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Animated, Image, PanResponder, Platform, ScrollView, StatusBar, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../services/api';
 import { getUniqueDeviceId } from '../../services/deviceIdService';
@@ -86,6 +75,9 @@ function SwipeableNotificationRow({
   onOpen: () => void;
   onClear: () => void;
 }) {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const translateX = useRef(new Animated.Value(0)).current;
   const didClear = useRef(false);
 
@@ -183,6 +175,9 @@ function SwipeableNotificationRow({
 }
 
 export default function NotificationsScreen() {
+  const { colors: OperationalColors, isDark: appearanceIsDark } = useAuthTheme();
+  const styles = create_styles(OperationalColors);
+
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -272,12 +267,12 @@ export default function NotificationsScreen() {
       }
       throw new Error(response.data?.message || 'The notification could not be cleared from the server.');
     } catch (error) {
-      Alert.alert('Notification not cleared', error instanceof Error ? error.message : 'Please check the connection and try again.');
+      AppAlert.alert('Notification not cleared', error instanceof Error ? error.message : 'Please check the connection and try again.');
     }
   }, [removeNotification]);
 
   const handleClearAll = () => {
-    Alert.alert('Clear all notifications?', 'This permanently removes notification history from this device and the server.', [
+    AppAlert.alert('Clear all notifications?', 'This permanently removes notification history from this device and the server.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Clear all',
@@ -291,7 +286,7 @@ export default function NotificationsScreen() {
               if (!response.ok) throw new Error(response.data?.message || 'The server could not clear notifications.');
               clearAll();
             } catch (error) {
-              Alert.alert('Notifications not cleared', error instanceof Error ? error.message : 'Please check the connection and try again.');
+              AppAlert.alert('Notifications not cleared', error instanceof Error ? error.message : 'Please check the connection and try again.');
             }
           })();
         },
@@ -301,7 +296,7 @@ export default function NotificationsScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar backgroundColor={OperationalColors.onPrimary} barStyle="dark-content" />
+      <StatusBar backgroundColor={OperationalColors.canvas} barStyle={appearanceIsDark ? 'light-content' : 'dark-content'} />
 
       <TouchableOpacity
         style={[styles.backButtonAbsolute, { top: backBtnTop, left: backBtnLeft, padding: backBtnPad }]}
@@ -311,7 +306,7 @@ export default function NotificationsScreen() {
       >
         <Image
           source={require('../../assets/icons/blackback.png')}
-          style={{ width: backIconSize, height: backIconSize }}
+          style={{ width: Math.min(36,backIconSize), height: Math.min(36,backIconSize), tintColor:OperationalColors.primary }}
           resizeMode="contain"
         />
       </TouchableOpacity>
@@ -442,22 +437,13 @@ export default function NotificationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const create_styles = (OperationalColors: AuthColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: OperationalColors.canvas },
   backButtonAbsolute: { position: 'absolute', zIndex: 10 },
-  header: { paddingTop: 70, paddingBottom: 14, paddingHorizontal: 72, alignItems: 'center' },
-  headerTitle: { color: OperationalColors.text, fontSize: 25, fontWeight: '600' },
-  headerSubtitle: { color: OperationalColors.muted, fontSize: 12, marginTop: 5 },
-  tabsWrap: {
-    marginHorizontal: 16,
-    marginBottom: 12,
-    padding: 4,
-    flexDirection: 'row',
-    borderWidth: 1,
-    borderColor: OperationalColors.border,
-    borderRadius: 15,
-    backgroundColor: OperationalColors.canvas,
-  },
+  header: {paddingTop:72,paddingBottom:23,paddingHorizontal:25,alignItems:'flex-start'},
+  headerTitle: {color:OperationalColors.text,fontSize:29,fontWeight:'700',letterSpacing:-1},
+  headerSubtitle: {color:OperationalColors.muted,fontSize:12,marginTop:8},
+  tabsWrap: {marginHorizontal:25,marginBottom:20,padding:4,flexDirection:'row',gap:6,borderWidth:1,borderColor:OperationalColors.border,borderRadius:12,backgroundColor:OperationalColors.surfaceAlt},
   tabButton: { flex: 1, minHeight: 42, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
   activeTabButton: { backgroundColor: OperationalColors.primary },
   tabText: { color: OperationalColors.muted, fontSize: 12, fontWeight: '700' },
@@ -466,20 +452,20 @@ const styles = StyleSheet.create({
   activeTabCount: { backgroundColor: 'rgba(248,247,245,0.20)' },
   tabCountText: { color: OperationalColors.muted, fontSize: 10, fontWeight: '800' },
   activeTabCountText: { color: OperationalColors.onPrimary },
-  list: { paddingHorizontal: 16, paddingTop: 2, gap: 11 },
+  list: {paddingHorizontal:25,paddingTop:2,gap:13},
   swipeShell: { minHeight: 96, overflow: 'hidden', borderRadius: 17 },
   clearUnderlay: { ...StyleSheet.absoluteFillObject, paddingRight: 20, flexDirection: 'row', gap: 5, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: '#DC2626' },
   clearUnderlayText: { color: OperationalColors.onPrimary, fontSize: 12, fontWeight: '800' },
   cardMotion: { width: '100%' },
-  card: { minHeight: 96, padding: 13, flexDirection: 'row', alignItems: 'flex-start', borderWidth: 1, borderColor: OperationalColors.header, borderRadius: 17, backgroundColor: OperationalColors.canvas },
-  unreadCard: { borderColor: 'rgba(114,86,60,0.30)', backgroundColor: OperationalColors.canvas },
-  cardIcon: { width: 42, height: 42, marginRight: 11, justifyContent: 'center', alignItems: 'center', borderRadius: 14, backgroundColor: OperationalColors.primary },
+  card: {minHeight:96,padding:18,flexDirection:'row',alignItems:'flex-start',borderWidth:1,borderColor:OperationalColors.border,borderRadius:15,backgroundColor:OperationalColors.surface},
+  unreadCard: {borderColor:OperationalColors.primary,backgroundColor:OperationalColors.surface},
+  cardIcon: {width:35,height:35,marginRight:12,justifyContent:'center',alignItems:'center',borderRadius:12,backgroundColor:OperationalColors.primary},
   itemIcon: { backgroundColor: '#15803D' },
   cardContent: { flex: 1, minWidth: 0, paddingRight: 8 },
   cardTopLine: { flexDirection: 'row', alignItems: 'center' },
-  cardTitle: { flex: 1, color: OperationalColors.primary, fontSize: 14, fontWeight: '800' },
+  cardTitle: {flex:1,color:OperationalColors.text,fontSize:12,fontWeight:'600'},
   unreadDot: { width: 8, height: 8, marginLeft: 7, borderRadius: 4, backgroundColor: OperationalColors.primary },
-  cardMessage: { color: OperationalColors.muted, fontSize: 12, lineHeight: 18, marginTop: 3 },
+  cardMessage: {color:OperationalColors.muted,fontSize:11,lineHeight:19,marginTop:6},
   unavailableNotice: { marginTop: 7, padding: 8, borderRadius: 10, backgroundColor: '#FFF3F1', borderWidth: 1, borderColor: '#F3CDC8' },
   unavailableLabel: { alignSelf: 'flex-start', paddingHorizontal: 7, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 6, backgroundColor: '#D85A52' },
   unavailableLabelText: { color: OperationalColors.onPrimary, fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
@@ -531,6 +517,8 @@ const styles = StyleSheet.create({
   emptyTitle: { color: OperationalColors.primary, fontSize: 18, fontWeight: '800', marginTop: 19, textAlign: 'center' },
   emptyText: { color: OperationalColors.muted, fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 8 },
   swipeHint: { position: 'absolute', bottom: 29, left: 16, color: OperationalColors.muted, fontSize: 10 },
-  clearButton: { position: 'absolute', right: 18, bottom: 20, minHeight: 42, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: OperationalColors.border, borderRadius: 14, backgroundColor: OperationalColors.canvas, shadowColor: OperationalColors.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 4 },
+  clearButton: { position: 'absolute', right: 18, bottom: 20, minHeight: 42, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: OperationalColors.border, borderRadius: 14, backgroundColor: OperationalColors.canvas, shadowColor: OperationalColors.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0, shadowRadius: 6, elevation: 0 },
   clearText: { color: OperationalColors.muted, fontSize: 12, fontWeight: '700' },
 });
+
+const styles = create_styles(OperationalColors);

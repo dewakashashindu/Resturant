@@ -1,3 +1,4 @@
+import { AppAlert } from '../services/appAlert';
 import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
 import * as Speech from 'expo-speech';
@@ -222,7 +223,7 @@ export default function NotificationPolling() {
         if (!status.ok || status.data?.ok !== true) return;
         if (status.data?.data?.owned !== false) return;
         sessionLostRef.current = true;
-        Alert.alert(
+        AppAlert.alert(
           'Signed in elsewhere',
           'This account was signed in on another device, so this workstation has been signed out. Please sign in again.',
           [{

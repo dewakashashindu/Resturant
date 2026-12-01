@@ -1,20 +1,9 @@
-import { OperationalColors } from '../../constants/operationalTheme';
+import { ReadableText as Text } from '../../components/ReadableText';
+import { AppAlert } from '../../services/appAlert';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Image,
-  Modal,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StatusBar, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../services/api';
 import { useAuthStore } from '../../services/authStore';
@@ -41,9 +30,10 @@ export default function ManageAccessScreen() {
   const managerUser = useAuthStore((state) => state.user);
   const setUser     = useAuthStore((state) => state.setUser);
 
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  const { colors: OperationalColors, isDark } = useAuthTheme();
   const insets = useSafeAreaInsets();
-  const s = getDynamicStyles(width, height, insets.bottom);
+  const s = getDynamicStyles(width, height, insets.bottom, OperationalColors);
 
   // ── State ──────────────────────────────────────────────────────────────────
   const [waiterName, setWaiterName] = useState('');
@@ -239,7 +229,7 @@ export default function ManageAccessScreen() {
         const selectedGroupNames = tableGroups
           .filter((g) => selectedGroupIds.some((id) => String(id) === String(g.GroupId)))
           .map((g) => g.GroupName);
-        Alert.alert('Success', `Floor access updated for ${activeWaiter.UserName}.`);
+        AppAlert.alert('Success', `Floor access updated for ${activeWaiter.UserName}.`);
         setWorkers((prev) =>
           prev.map((w) =>
             w.UserId === activeWaiter.UserId
@@ -253,11 +243,11 @@ export default function ManageAccessScreen() {
           setUser({ ...managerUser, assignedFloors: selectedGroupNames });
         }
       } else {
-        Alert.alert('Error', response.error || 'Could not update floor access.');
+        AppAlert.alert('Error', response.error || 'Could not update floor access.');
       }
     } catch (err) {
       console.log('Failed to save floor access:', err);
-      Alert.alert('Error', 'An unexpected error occurred.');
+      AppAlert.alert('Error', 'An unexpected error occurred.');
     } finally {
       setManageModalVisible(false);
     }
@@ -265,23 +255,16 @@ export default function ManageAccessScreen() {
 
   // ── JSX ────────────────────────────────────────────────────────────────────
   return (
-    <View style={s.container}>
-      <StatusBar backgroundColor={OperationalColors.primary} barStyle="light-content" />
+    <View style={[s.container, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <StatusBar backgroundColor={OperationalColors.canvas} barStyle={isDark ? 'light-content' : 'dark-content'} />
 
-      {/* HEADER */}
-      <View style={[s.header, { paddingTop: insets.top, height: s.header.height + insets.top }]}>
+      <View style={[s.header, { paddingTop: insets.top + 17 }]}>
         <View style={s.headerTopRow}>
-          <TouchableOpacity style={s.backButton} onPress={() => router.back()} activeOpacity={0.7}>
-            <Image
-              source={require('../../assets/icons/back.png')}
-              style={s.backIcon}
-              resizeMode="contain"
-            />
-          </TouchableOpacity>
-
-          <Text style={s.headerTitle}>Manage Floor Access</Text>
-          <View style={s.headerSpacer} />
+          <TouchableOpacity accessibilityLabel="Back" style={s.backButton} onPress={() => router.back()}><Text style={{color:OperationalColors.primary,fontSize:21}}>←</Text></TouchableOpacity>
+          <Text style={s.eyebrow}>TEAM & PERMISSIONS</Text>
         </View>
+        <Text style={s.headerTitle}>Floor access.</Text>
+        <Text style={s.subtitle}>Keep the right floors within reach of your team.</Text>
       </View>
 
       {/* USER GROUP CHIPS */}
@@ -311,7 +294,7 @@ export default function ManageAccessScreen() {
 
       {/* LIST HEADER */}
       <View style={s.listHeaderContainer}>
-        <Text style={s.listHeaderLabel}>Manage Access</Text>
+        <Text style={s.listHeaderLabel}>MANAGE ACCESS · {filteredWorkers.length} USERS</Text>
         <View style={s.divider} />
       </View>
 
@@ -326,23 +309,26 @@ export default function ManageAccessScreen() {
         </View>
       ) : (
         <FlatList
+          key={width - insets.left - insets.right >= 700 && fontScale <= 1.3 ? 'two-column' : 'one-column'}
+          numColumns={width - insets.left - insets.right >= 700 && fontScale <= 1.3 ? 2 : 1}
+          columnWrapperStyle={width - insets.left - insets.right >= 700 && fontScale <= 1.3 ? { gap: 13 } : undefined}
           data={filteredWorkers}
           keyExtractor={(item) => String(item.UserId)}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={s.listContent}
           ListEmptyComponent={<Text style={s.emptyText}>No workers found in this group.</Text>}
           renderItem={({ item }) => (
-            <View style={s.waiterRow}>
-              <View style={s.waiterInfo}>
+            <View style={[s.waiterRow, width - insets.left - insets.right >= 700 && fontScale <= 1.3 ? { width: '48.5%' } : undefined]}>
+              <View style={s.identity}><View style={s.avatar}><Text style={{color:OperationalColors.primary,fontWeight:'700'}}>{String(item.UserName || '?').slice(0,2).toUpperCase()}</Text></View><View style={s.waiterInfo}>
                 <Text style={s.waiterName}>{item.UserName}</Text>
                 <Text style={s.waiterGroupTag}>{selectedGroupDes}</Text>
-              </View>
+              </View></View>
 
               <View style={s.actionGroup}>
                 <TouchableOpacity
                   style={s.iconBtn}
                   activeOpacity={0.6}
-                  onPress={() => setWorkers(workers.filter((w) => w.UserId !== item.UserId))}
+                  onPress={() => AppAlert.alert('Remove from list?', 'Remove this user from the current list? This does not delete their account or revoke saved floor access.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => setWorkers(workers.filter((w) => w.UserId !== item.UserId)) }])}
                 >
                   <Image
                     source={require('../../assets/icons/trash.png')}
@@ -356,7 +342,7 @@ export default function ManageAccessScreen() {
                   onPress={() => handleManage(item)}
                   activeOpacity={0.8}
                 >
-                  <Text style={s.manageBtnText}>Manage</Text>
+                  <Text style={s.manageBtnText}>Manage access</Text>
                   <Image
                     source={require('../../assets/icons/arrow-right.png')}
                     style={s.arrowIcon}
@@ -432,12 +418,12 @@ export default function ManageAccessScreen() {
 }
 
 // ─── Dynamic Styles Factory ───────────────────────────────────────────────────
-function getDynamicStyles(width: number, height: number, bottomInset: number) {
+function getDynamicStyles(width: number, height: number, bottomInset: number, OperationalColors: AuthColors) {
   const isTablet = width >= 600;
   const isSmall  = height < 700;
 
   const BASE_WIDTH = isTablet ? 768 : 375;
-  const scale = (size: number): number => (width / BASE_WIDTH) * size;
+  const scale = (size: number): number => Math.min(1.1, Math.max(0.9, width / BASE_WIDTH)) * size;
 
   // ── 3-Tier Conditional Benchmarks ─────────────────────────────────────────
 
@@ -543,168 +529,50 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
     },
 
     // ── Header ──────────────────────────────────────────────────────────────
-    header: {
-      backgroundColor: OperationalColors.primary,
-      justifyContent: 'center',
-      height: scale(headerH), // insets.top added inline in JSX
-      paddingHorizontal: scale(hPad),
-    },
-    headerTopRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      flex: 1,
-      marginTop: scale(headerTopMT),
-    },
-    backButton: {
-      width: scale(backBtnSize),
-      height: scale(backBtnSize),
-      justifyContent: 'center',
-      alignItems: 'flex-start',
-    },
+
+
+
     backIcon: {
       width: scale(backIconSize),
       height: scale(backIconSize),
       tintColor: OperationalColors.onPrimary,
     },
-    headerTitle: {
-      fontWeight: '500',
-      color: OperationalColors.onPrimary,
-      textAlign: 'center',
-      flex: 1,
-      fontFamily: 'Roboto',
-      fontSize: scale(titleFs),
-    },
+
     headerSpacer: {
       width: scale(backBtnSize),
     },
 
     // ── Group chips ──────────────────────────────────────────────────────────
-    groupSectionContainer: {
-      marginTop: scale(groupSectionMT),
-      height: scale(groupSectionH),
-    },
-    horizontalScroll: {
-      gap: scale(chipScrollGap),
-      alignItems: 'center',
-      paddingHorizontal: scale(hPad),
-    },
-    groupChip: {
-      paddingHorizontal: scale(chipPadH),
-      paddingVertical: scale(chipPadV),
-      borderRadius: scale(chipRadius),
-      backgroundColor: OperationalColors.border,
-      borderWidth: 1,
-      borderColor: 'rgba(114,86,60,0.1)',
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
+
+
+
     groupChipActive: {
       backgroundColor: OperationalColors.primary,
       borderColor: OperationalColors.primary,
     },
-    groupChipText: {
-      fontSize: scale(chipFs),
-      color: OperationalColors.primary,
-      fontWeight: '500',
-      fontFamily: 'Roboto',
-    },
+
     groupChipTextActive: {
       color: OperationalColors.onPrimary,
     },
 
     // ── List header ──────────────────────────────────────────────────────────
-    listHeaderContainer: {
-      marginTop: scale(listHdrMT),
-      marginBottom: scale(listHdrMB),
-      paddingHorizontal: scale(hPad),
-    },
-    listHeaderLabel: {
-      color: OperationalColors.text,
-      fontWeight: '300',
-      fontFamily: 'Roboto',
-      marginBottom: scale(listLabelMB),
-      fontSize: scale(listLabelFs),
-    },
-    divider: {
-      width: '100%',
-      height: 1,
-      backgroundColor: 'rgba(0,0,0,0.2)',
-    },
+
+
+
 
     // ── FlatList content ─────────────────────────────────────────────────────
-    listContent: {
-      paddingHorizontal: scale(hPad),
-      paddingBottom: scale(listPadB) + bottomInset,
-    },
+
 
     // ── Worker row ───────────────────────────────────────────────────────────
-    waiterRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      backgroundColor: OperationalColors.canvas,
-      paddingVertical: scale(rowPadV),
-      paddingHorizontal: scale(rowPadH),
-      borderRadius: scale(rowRadius),
-      marginBottom: scale(rowMB),
-      elevation: 1,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: scale(rowShadH) },
-      shadowOpacity: 0.1,
-      shadowRadius: scale(rowShadR),
-    },
-    waiterInfo: {
-      flexDirection: 'column',
-      gap: scale(rowInfoGap),
-    },
-    waiterName: {
-      color: OperationalColors.text,
-      fontWeight: '400',
-      fontFamily: 'Roboto',
-      fontSize: scale(nameFs),
-    },
-    waiterGroupTag: {
-      fontSize: scale(tagFs),
-      color: OperationalColors.muted,
-      fontWeight: '500',
-      fontFamily: 'Roboto',
-      backgroundColor: OperationalColors.canvas,
-      paddingHorizontal: scale(tagPadH),
-      paddingVertical: scale(tagPadV),
-      borderRadius: scale(tagRadius),
-      alignSelf: 'flex-start',
-    },
-    actionGroup: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: scale(actionGroupGap),
-    },
-    iconBtn: {
-      padding: scale(iconBtnPad),
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    trashIcon: {
-      width: scale(trashSz),
-      height: scale(trashSz),
-      tintColor: 'rgba(0,0,0,0.5)',
-    },
-    manageBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: OperationalColors.border,
-      paddingHorizontal: scale(managePadH),
-      paddingVertical: scale(managePadV),
-      borderRadius: scale(manageRadius),
-      gap: scale(manageGap),
-    },
-    manageBtnText: {
-      color: OperationalColors.text,
-      fontSize: scale(manageBtnFs),
-      fontWeight: '400',
-      fontFamily: 'Roboto',
-    },
+
+
+
+
+
+
+
+
+
     arrowIcon: {
       width: scale(arrowSz),
       height: scale(arrowSz),
@@ -747,28 +615,8 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
     },
 
     // ── Modal sheet ──────────────────────────────────────────────────────────
-    modalSheet: {
-      width: '100%',
-      maxWidth: scale(modalMaxW),
-      maxHeight: '70%',
-      backgroundColor: OperationalColors.canvas,
-      borderRadius: scale(modalRadius),
-      paddingTop: scale(modalPadT),
-      paddingHorizontal: scale(modalPadH),
-      paddingBottom: scale(modalPadB),
-      elevation: 4,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: scale(modalShadH) },
-      shadowOpacity: 0.2,
-      shadowRadius: scale(modalShadR),
-    },
-    modalTitle: {
-      fontSize: scale(modalTitleFs),
-      fontWeight: '500',
-      color: OperationalColors.primary,
-      fontFamily: 'Roboto',
-      marginBottom: scale(modalTitleMB),
-    },
+
+
 
     // ── Modal options ────────────────────────────────────────────────────────
     modalOptionsList: {
@@ -792,12 +640,7 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
       textAlign: 'center',
       fontSize: scale(optionTextFs),
     },
-    modalOptionRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: scale(optionRowPadV),
-      gap: scale(optionRowGap),
-    },
+
     checkbox: {
       width: scale(checkboxSz),
       height: scale(checkboxSz),
@@ -816,11 +659,7 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
       fontSize: scale(checkmarkFs),
       fontWeight: '700',
     },
-    modalOptionText: {
-      fontSize: scale(optionTextFs),
-      color: OperationalColors.text,
-      fontFamily: 'Roboto',
-    },
+
 
     // ── Modal actions ────────────────────────────────────────────────────────
     modalActionsRow: {
@@ -831,29 +670,52 @@ function getDynamicStyles(width: number, height: number, bottomInset: number) {
       borderTopWidth: 1,
       borderTopColor: 'rgba(0,0,0,0.08)',
     },
-    cancelBtn: {
-      paddingHorizontal: scale(cancelPadH),
-      paddingVertical: scale(cancelPadV),
-      borderRadius: scale(cancelRadius),
-      backgroundColor: OperationalColors.border,
-    },
+
     cancelBtnText: {
       color: OperationalColors.primary,
       fontSize: scale(cancelFs),
       fontWeight: '500',
       fontFamily: 'Roboto',
     },
-    saveBtn: {
-      paddingHorizontal: scale(savePadH),
-      paddingVertical: scale(savePadV),
-      borderRadius: scale(saveRadius),
-      backgroundColor: OperationalColors.primary,
-    },
+
     saveBtnText: {
       color: OperationalColors.onPrimary,
       fontSize: scale(saveFs),
       fontWeight: '500',
       fontFamily: 'Roboto',
+    },
+    ...{
+      header: { backgroundColor:OperationalColors.canvas, paddingHorizontal:25, paddingBottom:10 },
+      headerTopRow: { flexDirection:'row' as const, alignItems:'center' as const, gap:12 },
+      backButton: { width:40, minHeight:44, borderWidth:1, borderColor:OperationalColors.border, backgroundColor:OperationalColors.surface, borderRadius:12, alignItems:'center' as const, justifyContent:'center' as const },
+      eyebrow: { fontSize:9, letterSpacing:1.6, color:OperationalColors.muted, flex:1 },
+      subtitle: { fontSize:12, lineHeight:20, color:OperationalColors.muted, marginTop:8 },
+      headerTitle: { fontSize:29, letterSpacing:-1, fontWeight:'700' as const, color:OperationalColors.text, marginTop:22 },
+      groupSectionContainer: { marginTop:10, maxHeight:66, minHeight:60 },
+      horizontalScroll: { paddingHorizontal:25, gap:8, alignItems:'center' as const },
+      groupChip: { minHeight:44, paddingHorizontal:16, paddingVertical:12, borderRadius:10, backgroundColor:OperationalColors.surface, borderWidth:1, borderColor:OperationalColors.border, justifyContent:'center' as const },
+      groupChipText: { fontSize:11, color:OperationalColors.muted },
+      listHeaderContainer: { paddingHorizontal:25, marginTop:12, marginBottom:15 },
+      listHeaderLabel: { fontSize:9, letterSpacing:1.5, color:OperationalColors.muted },
+      divider: { height:0 },
+      listContent: { paddingHorizontal:25, paddingBottom:30+bottomInset },
+      waiterRow: { backgroundColor:OperationalColors.surface, borderWidth:1, borderColor:OperationalColors.border, borderRadius:17, padding:18, marginBottom:13 },
+      identity: { flexDirection:'row' as const, alignItems:'center' as const, gap:12 },
+      avatar: { width:42, height:42, borderRadius:13, backgroundColor:OperationalColors.surfaceAlt, alignItems:'center' as const, justifyContent:'center' as const },
+      waiterInfo: { flex:1, gap:5 },
+      waiterName: { color:OperationalColors.text, fontSize:13, fontWeight:'700' as const },
+      waiterGroupTag: { color:OperationalColors.muted, fontSize:10 },
+      actionGroup: { flexDirection:'row-reverse' as const, gap:10, marginTop:20, alignItems:'center' as const },
+      manageBtn: { flex:1, minHeight:44, backgroundColor:OperationalColors.surfaceAlt, padding:12, borderRadius:9, flexDirection:'row' as const, justifyContent:'space-between' as const, alignItems:'center' as const },
+      manageBtnText: { color:OperationalColors.primary, fontSize:11 },
+      iconBtn: { width:44, minHeight:44, borderWidth:1, borderColor:OperationalColors.border, borderRadius:9, alignItems:'center' as const, justifyContent:'center' as const },
+      trashIcon: { width:18, height:18, tintColor:'#A85C49' },
+      modalSheet: { width:'100%' as const, maxWidth:440, maxHeight:'80%' as const, backgroundColor:OperationalColors.surface, borderWidth:1, borderColor:OperationalColors.border, borderRadius:22, padding:24 },
+      modalTitle: { fontSize:20, color:OperationalColors.text, fontWeight:'700' as const, marginBottom:15 },
+      modalOptionRow: { flexDirection:'row' as const, alignItems:'center' as const, gap:12, minHeight:52, paddingVertical:15, borderBottomWidth:1, borderColor:OperationalColors.border },
+      modalOptionText: { color:OperationalColors.text, fontSize:12, flex:1 },
+      cancelBtn: { minHeight:44, padding:13, borderWidth:1, borderColor:OperationalColors.border, borderRadius:10 },
+      saveBtn: { minHeight:44, padding:13, backgroundColor:OperationalColors.primary, borderRadius:10 },
     },
   });
 }

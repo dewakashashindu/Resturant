@@ -1,23 +1,13 @@
-import { OperationalColors } from '../../constants/operationalTheme';
+import { ReadableText as Text } from '../../components/ReadableText';
+import { AppAlert } from '../../services/appAlert';
+import MenuSyncOrbit from '../../components/MenuSyncOrbit';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
+import { useAppearanceStore } from '../../services/appearanceSettings';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Modal,
-  PanResponder,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Switch,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Easing, Alert, Image, Modal, PanResponder, ScrollView, StatusBar, StyleSheet, Switch, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../services/api';
 import {
@@ -55,16 +45,28 @@ import { useAppSettingsStore } from '../../services/appSettings';
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function SettingsScreen() {
   const router  = useRouter();
-  const { width, height } = useWindowDimensions();
+  const { colors: OperationalColors, isDark } = useAuthTheme();
+  const appearance = useAppearanceStore(state => state.preference);
+  const setAppearance = useAppearanceStore(state => state.setPreference);
+  const { width, height, fontScale } = useWindowDimensions();
   const insets  = useSafeAreaInsets();
   // Landscape / TV aware styling: same page, two different geometries.
   const layout  = useKdsLayout();
-  const s       = getDynamicStyles(width, height, insets.bottom, layout);
+  const usableWidth = Math.max(0, width - insets.left - insets.right);
+  const wide = usableWidth >= 650 && fontScale <= 1.3;
+  const s = useMemo(() => refinedSettingsStyles(getDynamicStyles(width, height, insets.bottom, layout, OperationalColors), OperationalColors, usableWidth, wide, insets.bottom), [width, height, insets.bottom, layout, OperationalColors, usableWidth, wide]);
   // One style for every content block once the page switches to two columns.
-  const landscapeCell = layout.compactChrome ? s.cell : undefined;
+  const landscapeCell = s.cell;
 
   // ── State ──────────────────────────────────────────────────────────────────
   const [activeTab,          setActiveTab]          = useState<'personal' | 'system'>('personal');
+  const settingsEntrance = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    settingsEntrance.setValue(0);
+    const animation = Animated.timing(settingsEntrance, { toValue: 1, duration: 250, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [activeTab, settingsEntrance]);
   const [selectedFloors,     setSelectedFloors]     = useState<string[]>([]);
   const [pictureUploading,   setPictureUploading]   = useState(false);
   const [photoActionVisible, setPhotoActionVisible] = useState(false);
@@ -221,7 +223,7 @@ export default function SettingsScreen() {
     }
 
     if (!biometricAvailable || !token || !user) {
-      Alert.alert('Biometrics unavailable', 'Set up a fingerprint or face unlock in phone Settings, then sign in with your password.');
+      AppAlert.alert('Biometrics unavailable', 'Set up a fingerprint or face unlock in phone Settings, then sign in with your password.');
       return;
     }
 
@@ -229,11 +231,11 @@ export default function SettingsScreen() {
     try {
       const result = await enableBiometricLogin({ token, user });
       if (!result.ok) {
-        Alert.alert('Biometric setup', result.message);
+        AppAlert.alert('Biometric setup', result.message);
         return;
       }
       setBiometricEnabled(true);
-      Alert.alert('Biometrics enabled', 'Fingerprint or face unlock can now be used from the login screen.');
+      AppAlert.alert('Biometrics enabled', 'Fingerprint or face unlock can now be used from the login screen.');
     } finally {
       setBiometricBusy(false);
     }
@@ -244,7 +246,7 @@ export default function SettingsScreen() {
     setPhotoActionVisible(false);
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission Required', 'Please allow access to your photo library.');
+      AppAlert.alert('Permission Required', 'Please allow access to your photo library.');
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -261,7 +263,7 @@ export default function SettingsScreen() {
     setPhotoActionVisible(false);
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission Required', 'Please allow camera access.');
+      AppAlert.alert('Permission Required', 'Please allow camera access.');
       return;
     }
     const result = await ImagePicker.launchCameraAsync({
@@ -279,7 +281,7 @@ export default function SettingsScreen() {
     const locCode = user?.locCode;
     const userId  = user?.userId;
     if (!locCode || !userId) {
-      Alert.alert('Error', 'User info missing. Please re-login.');
+      AppAlert.alert('Error', 'User info missing. Please re-login.');
       return;
     }
     setPictureUploading(true);
@@ -287,12 +289,12 @@ export default function SettingsScreen() {
       const res = await apiClient.updateProfilePicture(userId, locCode, base64);
       if (res.ok) {
         updatePicture(base64);
-        Alert.alert('Success', 'Profile picture updated!');
+        AppAlert.alert('Success', 'Profile picture updated!');
       } else {
-        Alert.alert('Failed', res.message || 'Could not update picture.');
+        AppAlert.alert('Failed', res.message || 'Could not update picture.');
       }
     } catch {
-      Alert.alert('Error', 'Something went wrong. Please try again.');
+      AppAlert.alert('Error', 'Something went wrong. Please try again.');
     } finally {
       setPictureUploading(false);
     }
@@ -302,8 +304,8 @@ export default function SettingsScreen() {
   const handleCoreSync = async () => {
     try {
       const synced = await syncMenuData();
-      if (synced) Alert.alert('Sync Complete', 'Menu data refreshed successfully.');
-      else        Alert.alert('Sync Failed',   syncError || 'Unable to refresh menu data.');
+      if (synced) AppAlert.alert('Sync Complete', 'Menu data refreshed successfully.');
+      else        AppAlert.alert('Sync Failed',   syncError || 'Unable to refresh menu data.');
     } catch (err) {
       console.log('Sync failed:', err);
     }
@@ -312,44 +314,19 @@ export default function SettingsScreen() {
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <View style={s.container}>
-      <StatusBar backgroundColor={OperationalColors.header} barStyle="dark-content" />
-
-      {/* ── HEADER ── */}
-      <View style={[s.header, { paddingTop: insets.top, height: s.header.height + insets.top }]}>
-        <View pointerEvents="none" style={s.headerCircle} />
-        <View style={s.headerTopRow}>
-          <TouchableOpacity style={s.backButton} onPress={() => router.back()} activeOpacity={0.7}>
-            <Image
-              source={require('../../assets/icons/back.png')}
-              style={s.backIcon}
-              resizeMode="contain"
-            />
-          </TouchableOpacity>
-          <Text style={s.headerTitle}>Settings</Text>
-          <View style={s.headerSpacer} />
-        </View>
-
-        {/* Tab bar */}
-        <View style={s.tabBarContainer}>
-          {(['personal', 'system'] as const).map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              style={[s.tabButton, activeTab === tab && s.tabButtonActive]}
-              onPress={() => setActiveTab(tab)}
-              activeOpacity={0.9}
-            >
-              <Text style={[s.tabText, activeTab === tab ? s.tabTextActive : s.tabTextInactive]}>
-                {tab === 'personal' ? 'Personal' : 'System'}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
+      <StatusBar backgroundColor={OperationalColors.canvas} barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <View style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
+      <View style={s.refinedHeader}>
+        <View style={s.refinedTop}><TouchableOpacity style={s.refinedBack} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back"><Ionicons name="arrow-back" size={21} color={OperationalColors.primary} /></TouchableOpacity><Text style={s.refinedEyebrow}>YOUR WORKSPACE</Text><Text style={s.refinedTag}>SETTINGS</Text></View>
+        <Text style={s.refinedTitle}>Make it yours.</Text><Text style={s.refinedSubtitle}>Your profile, preferences and service tools.</Text>
+        <View style={s.refinedTabs}>{(['personal', 'system'] as const).map(tab => <TouchableOpacity key={tab} style={[s.refinedTab, activeTab === tab && s.refinedTabSelected]} onPress={() => setActiveTab(tab)} accessibilityRole="tab" accessibilityState={{ selected: activeTab === tab }}><Text style={{ color: activeTab === tab ? OperationalColors.primary : OperationalColors.muted, fontSize: 12, fontWeight: activeTab === tab ? '700' : '500' }}>{tab === 'personal' ? 'Personal' : 'System'}</Text></TouchableOpacity>)}</View>
+      </View></View>
 
       {/* ── CONTENT ── */}
-      <ScrollView
+      <Animated.ScrollView
+        style={{ opacity: settingsEntrance }}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content, { width: Math.min(1100, usableWidth), marginLeft: insets.left, marginRight: insets.right }]}
       >
         {/* ════ PERSONAL TAB ════ */}
         {activeTab === 'personal' ? (
@@ -462,6 +439,7 @@ export default function SettingsScreen() {
 
             {/* ── Profile Card ── */}
             <View style={[s.profileCard, landscapeCell]}>
+              <View style={[s.refinedProfileTop, wide && { flexDirection: 'column', alignItems: 'flex-start' }]}>
               <TouchableOpacity
                 style={s.avatarWrapper}
                 activeOpacity={0.88}
@@ -494,6 +472,7 @@ export default function SettingsScreen() {
                 </View>
               </TouchableOpacity>
 
+              <View style={{ flex: 1, minWidth: 0 }}><Text style={s.refinedEyebrow}>STAFF PROFILE</Text>
               <Text style={s.userName}>{user?.userName || 'Unknown User'}</Text>
 
               {user?.locCode ? (
@@ -502,6 +481,7 @@ export default function SettingsScreen() {
                 </View>
               ) : null}
 
+              </View></View>
               <View style={s.cardDivider} />
 
               <TouchableOpacity
@@ -509,11 +489,12 @@ export default function SettingsScreen() {
                 onPress={() => router.push('/auth/changepassword' as any)}
                 activeOpacity={0.85}
               >
-                <Ionicons name="key-outline" size={18} color={OperationalColors.onPrimary} />
+                <Ionicons name="key-outline" size={18} color={OperationalColors.primary} />
                 <Text style={s.changePwText}>Change Password</Text>
               </TouchableOpacity>
             </View>
 
+            <View style={landscapeCell}>
             {/* ── Manage Access (admin only) ── */}
             {(user?.groupId == 3 || String(user?.groupId) === '3') && (
               <View style={landscapeCell}>
@@ -552,11 +533,21 @@ export default function SettingsScreen() {
                 </View>
               )}
             </View>
+            </View>
           </>
 
         ) : (
           /* ════ SYSTEM TAB ════ */
           <>
+            <View style={landscapeCell}>
+            <View style={landscapeCell}><Text style={s.sectionLabel}>Appearance</Text><View style={s.appearanceCard}>
+              <Text style={s.actionCardLabel}>App appearance</Text><Text style={[s.actionCardSub, { marginTop: 5, marginBottom: 16 }]}>Choose the look that works for you.</Text>
+              <View style={s.appearanceOptions}>{([{ value: 'light', label: 'Light', icon: 'sunny-outline' }, { value: 'dark', label: 'Dark', icon: 'moon-outline' }, { value: 'system', label: 'System Default', icon: 'phone-portrait-outline' }] as const).map(option => <TouchableOpacity key={option.value} style={[s.appearanceOption, appearance === option.value && { borderColor: OperationalColors.primary, borderWidth: 2 }]} onPress={() => { if (!setAppearance(option.value)) AppAlert.alert('Could not save appearance', 'Please try again.'); }} accessibilityRole="radio" accessibilityState={{ selected: appearance === option.value }} accessibilityLabel={option.label}>
+                <View style={[s.appearanceMini, { backgroundColor: option.value === 'dark' ? '#29231D' : '#FAF7F2' }]}>{option.value === 'system' && <View style={s.miniDarkHalf} />}<View style={s.miniLine} /><View style={[s.miniLine, { width: '80%', height: 4 }]} /><View style={[s.miniLine, { width: '60%', height: 4 }]} /></View>
+                <Ionicons name={option.icon} size={15} color={OperationalColors.primary} /><Text style={s.appearanceLabel}>{option.label}</Text><Ionicons name={appearance === option.value ? 'radio-button-on' : 'radio-button-off'} size={15} color={OperationalColors.primary} />
+              </TouchableOpacity>)}</View>
+              <Text style={s.appearanceHint}>{appearance === 'system' ? 'Follows your phone’s appearance.' : appearance === 'dark' ? 'Dark appearance is selected.' : 'Light appearance is selected.'}</Text>
+            </View></View>
             <View style={landscapeCell}>
               <Text style={s.sectionLabel}>System Settings</Text>
               <TouchableOpacity style={s.actionCard} activeOpacity={0.85}
@@ -596,18 +587,7 @@ export default function SettingsScreen() {
               {!isSyncing && <Text style={s.actionCardArrow}>›</Text>}
             </TouchableOpacity>
 
-            {isSyncing ? (
-              <View style={s.syncProgressCard}>
-                <View style={s.syncProgressHeader}>
-                  <Text style={s.syncProgressStage} numberOfLines={1}>{syncStage || 'Starting menu sync...'}</Text>
-                  <Text style={s.syncProgressPercent}>{syncProgress}%</Text>
-                </View>
-                <View style={s.syncProgressTrack}>
-                  <View style={[s.syncProgressFill, { width: `${Math.max(0, Math.min(100, syncProgress))}%` }]} />
-                </View>
-                <Text style={s.syncProgressHint}>Please keep this screen open until the sync finishes.</Text>
-              </View>
-            ) : null}
+
 
             <View style={s.syncInfoCard}>
               <Text style={s.syncInfoLabel}>Last Sync</Text>
@@ -615,6 +595,7 @@ export default function SettingsScreen() {
             </View>
             </View>
 
+            </View><View style={landscapeCell}>
             <View style={[landscapeCell, s.hiddenSystemSettings]}>
             <Text style={s.sectionLabel}>System Setting</Text>
             <View style={s.notificationSettingsCard}>
@@ -765,6 +746,7 @@ export default function SettingsScreen() {
                       ]}
                     />
                   </View>
+                  <TouchableOpacity onPress={() => setCardSizePref(null)} accessibilityRole="button" accessibilityLabel="Reset item card size to default" style={{ minHeight: 36, justifyContent: 'center', alignSelf: 'center' }}><Text style={{ color: OperationalColors.primary, fontSize: 10 }}>Reset size to default</Text></TouchableOpacity>
                   <View style={s.cardSizeScale}>
                     <Text style={s.cardSizeScaleText}>Smaller</Text>
                     <Text style={s.cardSizeScaleTextMid}>
@@ -860,9 +842,17 @@ export default function SettingsScreen() {
               </View>
             </View>
             </View>
+            </View>
           </>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
+
+      {/* Reuse the login sync presentation; values remain owned by itemStore. */}
+      <Modal visible={isSyncing} transparent animationType="fade" onRequestClose={() => {}}>
+        <View style={{ flex: 1 }}>
+          {isSyncing && <MenuSyncOrbit progress={syncProgress} stage={syncStage} />}
+        </View>
+      </Modal>
 
       {/* ── Done window picker ── */}
       <Modal
@@ -986,7 +976,7 @@ export default function SettingsScreen() {
 }
 
 // ─── Dynamic Styles Factory ───────────────────────────────────────────────────
-function getDynamicStyles(width: number, height: number, bottomInset: number, layout?: KdsLayout) {
+function getDynamicStyles(width: number, height: number, bottomInset: number, layout: KdsLayout | undefined, OperationalColors: AuthColors) {
   // Landscape phone and TV use their own tier: the width-based factor below
   // would balloon every padding (a landscape phone is ~800 dp wide) and the
   // portrait "small" tier would still leave a 170 dp header on a 375 dp screen.
@@ -996,7 +986,7 @@ function getDynamicStyles(width: number, height: number, bottomInset: number, la
   const isSmall    = isLandscapeTier ? true  : height < 700;
   const BASE_WIDTH = isLandscapeTier ? (isTv ? 500 : 720) : isTablet ? 768 : 375;
   const scale      = (size: number): number =>
-    (isLandscapeTier ? Math.min(1.15, Math.max(0.72, height / BASE_WIDTH)) : width / BASE_WIDTH) * size;
+    Math.min(1.1, Math.max(0.85, isLandscapeTier ? height / BASE_WIDTH : width / BASE_WIDTH)) * size;
 
   // ── 3-Tier Conditional Benchmarks ─────────────────────────────────────────
 
@@ -1725,4 +1715,29 @@ function getDynamicStyles(width: number, height: number, bottomInset: number, la
     avatarPlaceholder: patch(sheet.avatarPlaceholder, { width: isTv ? 96 : 76, height: isTv ? 96 : 76 }),
     avatarInitial: patch(sheet.avatarInitial, { fontSize: isTv ? 34 : 26 }),
   };
+}
+function refinedSettingsStyles(base: any, c: AuthColors, width: number, wide: boolean, bottomInset: number) {
+  const pad = width < 360 ? 18 : width < 650 ? 25 : 35;
+  const available = Math.max(0, Math.min(1100, width) - pad * 2);
+  const cellWidth = wide ? Math.floor((available - 22) / 2) : available;
+  const overrides: any = {
+    content: { width: '100%', maxWidth: 1100, alignSelf: 'center', paddingHorizontal: pad, paddingTop: 23, paddingBottom: bottomInset + 28, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 22, rowGap: 20 },
+    cell: { width: cellWidth, flexGrow: 0, flexShrink: 0, gap: 12 },
+    refinedHeader: { width: '100%', maxWidth: 1100, alignSelf: 'center', paddingHorizontal: pad, paddingTop: 17, paddingBottom: 0 },
+    refinedTop: { flexDirection: 'row', alignItems: 'center', gap: 14 }, refinedBack: { width: 42, height: 42, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+    refinedEyebrow: { color: c.muted, fontSize: 8, letterSpacing: 1.3, fontWeight: '600' }, refinedTag: { marginLeft: 'auto', borderWidth: 1, borderColor: c.border, borderRadius: 20, padding: 8, fontSize: 8, color: c.muted, letterSpacing: 1 },
+    refinedTitle: { fontSize: wide ? 34 : 29, letterSpacing: -1, color: c.text, fontWeight: '700', marginTop: 25 }, refinedSubtitle: { color: c.muted, fontSize: 12, lineHeight: 21, marginTop: 8, marginBottom: 23 },
+    refinedTabs: { width: '100%', maxWidth: 370, flexDirection: 'row', gap: 4, backgroundColor: c.surfaceAlt, borderRadius: 13, padding: 4 }, refinedTab: { flex: 1, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 10 }, refinedTabSelected: { backgroundColor: c.surface },
+    profileCard: { width: cellWidth, padding: 20, borderRadius: 20, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: 'stretch', elevation: 0, shadowOpacity: 0 },
+    refinedProfileTop: { flexDirection: 'row', alignItems: 'center', gap: 17 }, avatarWrapper: { width: 66, height: 66, marginBottom: 0 }, avatarImage: { width: 66, height: 66, borderRadius: 33, borderWidth: 1, borderColor: c.border }, avatarPlaceholder: { width: 66, height: 66, borderRadius: 33, backgroundColor: c.surfaceAlt }, avatarInitial: { color: c.primary, fontSize: 24 }, avatarLoading: { width: 66, height: 66, borderRadius: 33 }, cameraBadge: { width: 25, height: 25, borderRadius: 13, borderWidth: 3, borderColor: c.surface, backgroundColor: c.primary, bottom: -2, right: -4 },
+    userName: { color: c.text, fontSize: wide ? 22 : 18, letterSpacing: -0.5, marginTop: 7, marginBottom: 9, fontWeight: '700', textAlign: 'left' }, locCodeBadge: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: c.surfaceAlt }, locCodeText: { color: c.primary, fontSize: 9 }, cardDivider: { height: 1, backgroundColor: c.border, marginTop: 20, marginBottom: 8, width: '100%' }, changePwBtn: { backgroundColor: 'transparent', minHeight: 48, height: undefined, justifyContent: 'flex-start', padding: 0 }, changePwText: { color: c.primary, fontSize: 12, fontWeight: '600' },
+    sectionLabel: { color: c.muted, fontSize: 9, letterSpacing: 1.3, marginTop: 0, marginBottom: 11, marginLeft: 3 }, actionCard: { borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 16, minHeight: 76, borderRadius: 17, gap: 12, elevation: 0, shadowOpacity: 0 }, actionCardIcon: { width: 35, height: 35, borderRadius: 10, backgroundColor: c.surfaceAlt }, actionCardLabel: { color: c.text, fontSize: 12, fontWeight: '600' }, actionCardSub: { color: c.muted, fontSize: 10, lineHeight: 17 }, actionCardArrow: { color: c.muted, fontSize: 22 },
+    chip: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 10, elevation: 0, shadowOpacity: 0 }, chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 }, chipText: { fontSize: 10, color: c.primary },
+    notificationSettingsCard: { borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, borderRadius: 17, padding: 15, elevation: 0, shadowOpacity: 0 }, notificationSettingRow: { minHeight: 65, paddingVertical: 10, gap: 10 }, notificationSettingIcon: { width: 35, height: 35, borderRadius: 10, backgroundColor: c.surfaceAlt }, notificationSettingLabel: { color: c.text, fontSize: 12 }, notificationSettingSub: { color: c.muted, fontSize: 10, lineHeight: 17 }, notificationSettingsDivider: { backgroundColor: c.border, height: 1 },
+    syncInfoCard: { backgroundColor: c.surfaceAlt, padding: 15, borderRadius: 14, marginTop: 8, elevation: 0, shadowOpacity: 0 }, syncInfoLabel: { fontSize: 9, color: c.muted }, syncInfoValue: { fontSize: 13, color: c.primary },
+    appearanceCard: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderRadius: 17, padding: 15 }, appearanceOptions: { flexDirection: 'row', gap: 7 }, appearanceOption: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: c.border, borderRadius: 11, backgroundColor: c.canvas, padding: 7, alignItems: 'center', gap: 8 }, appearanceMini: { width: '100%', height: 56, borderWidth: 1, borderColor: '#CDBBA0', borderRadius: 6, overflow: 'hidden', padding: 7, gap: 4 }, miniDarkHalf: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '50%', backgroundColor: '#29231D' }, miniLine: { width: '35%', height: 9, backgroundColor: '#BFA27A', borderRadius: 2 }, appearanceLabel: { color: c.primary, fontSize: 9, textAlign: 'center' }, appearanceHint: { color: c.muted, fontSize: 9, lineHeight: 17, marginTop: 13 },
+  };
+  const next = { ...base };
+  for (const key of Object.keys(overrides)) next[key] = { ...StyleSheet.flatten(base[key] || {}), ...overrides[key] };
+  return next;
 }

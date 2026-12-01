@@ -1,25 +1,13 @@
+import { ReadableText as Text, ReadableTextInput as TextInput } from '../../components/ReadableText';
+import { AppAlert } from '../../services/appAlert';
 import { useOpenItemEditor } from '../../services/openItemEditor';
 import { comboTotal } from '../../services/setMenu';
 import { useSetMenuEditor } from '../../services/setMenuEditor';
-import { OperationalColors } from '../../constants/operationalTheme';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { default as React, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Modal,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, ScrollView, StatusBar, StyleSheet, TouchableOpacity, TouchableWithoutFeedback, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient, getCachedOrderDescriptions } from '../../services/api';
 import { useAuthStore } from '../../services/authStore';
@@ -74,7 +62,10 @@ export default function CartScreen() {
   // Fall back to the route param which BillingScreen passed explicitly.
   const orderType = cartStoreOrderType ?? (routeOrderType as 'TA' | 'DINING' | null) ?? null;
   const customerInfo = useCartStore((state) => state.customerInfo);
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  const { colors: OperationalColors, isDark } = useAuthTheme();
+  const styles = makeStyles(OperationalColors);
+  const wide = width >= 700 && fontScale <= 1.3;
   const insets = useSafeAreaInsets();
 
   const isTablet = width >= 600;
@@ -88,18 +79,18 @@ export default function CartScreen() {
     'Takeaway',
   ];
 
-  const hPad = isTablet ? 40 : 16;
+  const hPad = width < 360 ? 18 : 25;
   const headerMT = isTablet ? 60 : isSmall ? 12 : 20;
   const titleFs = isTablet ? 32 : isSmall ? 20 : 24;
-  const itemTitleFs = isTablet ? 24 : isSmall ? 18 : 20;
-  const priceFs = isTablet ? 18 : isSmall ? 13 : 14;
-  const clearCartFs = isTablet ? 20 : isSmall ? 11 : 12;
-  const remarkFs = isTablet ? 18 : isSmall ? 13 : 14;
-  const qtyFs = isTablet ? 18 : isSmall ? 14 : 16;
-  const qtyBtnSize = isTablet ? 34 : 28;
-  const btnH = isTablet ? 64 : isSmall ? 48 : 54;
-  const listBottomPad = isTablet ? 140 : 110;
-  const footerPad = isTablet ? 24 : 16;
+  const itemTitleFs = 13;
+  const priceFs = 11;
+  const clearCartFs = 10;
+  const remarkFs = 11;
+  const qtyFs = 12;
+  const qtyBtnSize = 40;
+  const btnH = 48;
+  const listBottomPad = 15;
+  const footerPad = 22;
 
   const badgeFs = isTablet ? 14 : isSmall ? 11 : 12;
   const badgePadH = isTablet ? 16 : isSmall ? 10 : 12;
@@ -446,7 +437,7 @@ export default function CartScreen() {
     if (confirming) return;
 
     if (!displayCartItems || displayCartItems.length === 0) {
-      Alert.alert('Cart is empty', 'Please add items before confirming.');
+      AppAlert.alert('Cart is empty', 'Please add items before confirming.');
       return;
     }
 
@@ -610,7 +601,7 @@ export default function CartScreen() {
         } else {
           const serverMsg =
             res.data && (res.data.message || JSON.stringify(res.data));
-          Alert.alert('Error', serverMsg || 'Failed to save order');
+          AppAlert.alert('Error', serverMsg || 'Failed to save order');
           return;
         }
       }
@@ -672,7 +663,7 @@ export default function CartScreen() {
       // Nothing was saved, so nothing should be asked when the steward next
       // opens a bill - not even this one.
       disarmCustomerPrompt();
-      Alert.alert('Error', 'Failed to save order');
+      AppAlert.alert('Error', 'Failed to save order');
     } finally {
       setConfirming(false);
     }
@@ -715,6 +706,7 @@ export default function CartScreen() {
           isNewFromBilling && styles.itemContainerNew,
         ]}
       >
+        {isReadOnly && <Text style={{fontSize:8,letterSpacing:1,color:OperationalColors.muted,marginBottom:10}}>CONFIRMED · LOCKED</Text>}
         <View style={styles.itemHeader}>
           <View
             style={{
@@ -749,7 +741,7 @@ export default function CartScreen() {
             <Ionicons
               name="trash-outline"
               size={isTablet ? 28 : 22}
-              color="rgba(0,0,0,0.5)"
+              color={OperationalColors.muted}
             />
           </TouchableOpacity>
         </View>
@@ -765,14 +757,14 @@ export default function CartScreen() {
           {(item.salesPrice * item.quantity).toFixed(2)}
         </Text>
 
-        {item.openItm === 'Y' && <View style={{ paddingVertical: 8 }}><Text style={{ color: '#6B5038', fontWeight: '700' }}>OPEN ITEM</Text>{!isReadOnly && <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => useOpenItemEditor.getState().open(item)}><Text>Edit name / price / remarks →</Text></TouchableOpacity>}</View>}
+        {item.openItm === 'Y' && <View style={{ paddingVertical: 8 }}><Text style={{ color: OperationalColors.primary, fontWeight: '700' }}>OPEN ITEM</Text>{!isReadOnly && <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => useOpenItemEditor.getState().open(item)}><Text style={{color:OperationalColors.primary}}>Edit name / price / remarks →</Text></TouchableOpacity>}</View>}
         {item.setMenu && <View style={{ paddingVertical: 10 }}>
-          <Text style={{ color: '#6B5038', fontWeight: '700' }}>SET MENU · {item.quantity} plates</Text>
-          {(item.comboSelections ?? []).map(c => <Text key={c.lineId} style={{ paddingTop: 7 }}>Plate {c.plateNumber} · {c.description} × 1 · LKR {c.salesPrice.toFixed(2)}</Text>)}
-          <Text style={{ fontSize: 12, paddingTop: 10 }}>Addons total: LKR {comboTotal(item.comboSelections).toFixed(2)}</Text>
-          <Text style={{ fontSize: 12, paddingTop: 5, fontWeight: '700' }}>Set menu + addons: LKR {itemTotal.toFixed(2)}</Text>
-          {!!item.comboRmks && <Text style={{ fontSize: 12, paddingTop: 8 }}>Combo note: {item.comboRmks}</Text>}
-          {!isReadOnly && <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => useSetMenuEditor.getState().open(item)}><Text style={{ color: '#6B5038' }}>Edit plates / combos →</Text></TouchableOpacity>}
+          <Text style={{ color: OperationalColors.primary, fontWeight: '700' }}>SET MENU · {item.quantity} plates</Text>
+          {(item.comboSelections ?? []).map(c => <Text key={c.lineId} style={{ paddingTop: 7, color:OperationalColors.text }}>Plate {c.plateNumber} · {c.description} × 1 · LKR {c.salesPrice.toFixed(2)}</Text>)}
+          <Text style={{ fontSize: 12, paddingTop: 10, color:OperationalColors.text }}>Addons total: LKR {comboTotal(item.comboSelections).toFixed(2)}</Text>
+          <Text style={{ color:OperationalColors.text, fontSize: 12, paddingTop: 5, fontWeight: '700' }}>Set menu + addons: LKR {itemTotal.toFixed(2)}</Text>
+          {!!item.comboRmks && <Text style={{ fontSize: 12, paddingTop: 8, color:OperationalColors.text }}>Combo note: {item.comboRmks}</Text>}
+          {!isReadOnly && <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => useSetMenuEditor.getState().open(item)}><Text style={{ color: OperationalColors.primary }}>Edit plates / combos →</Text></TouchableOpacity>}
         </View>}
         {!!remarkText && (
           <TouchableOpacity
@@ -868,41 +860,11 @@ export default function CartScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" />
-
-      {/* HEADER */}
-      <View
-        style={[
-          styles.header,
-          { marginTop: headerMT, paddingHorizontal: hPad },
-        ]}
-      >
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.backButtonAbsolute}
-        >
-          <Image
-            source={require('../../assets/icons/blackback.png')}
-            style={{ width: isTablet ? 56 : 44, height: isTablet ? 56 : 44 }}
-            resizeMode="contain"
-          />
-        </TouchableOpacity>
-
-        <Text style={[styles.headerTitle, { fontSize: titleFs }]}>Cart</Text>
-
-        <TouchableOpacity
-          style={[
-            styles.tableBadge,
-            { paddingHorizontal: badgePadH, paddingVertical: badgePadV },
-          ]}
-          onPress={() => setDropdownVisible(true)}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.tableBadgeText, { fontSize: badgeFs }]}>
-            {displayTable}
-          </Text>
-          <View style={styles.dropdownArrow} />
-        </TouchableOpacity>
+      <StatusBar backgroundColor={OperationalColors.canvas} barStyle={isDark?'light-content':'dark-content'}/>
+      <View style={{paddingHorizontal:hPad,paddingTop:17,paddingBottom:12}}>
+        <View style={{flexDirection:'row',alignItems:'center',gap:12}}><TouchableOpacity accessibilityLabel="Back" onPress={() => router.back()} style={styles.backButtonAbsolute}><Ionicons name="arrow-back" size={21} color={OperationalColors.primary}/></TouchableOpacity><Text style={{fontSize:9,letterSpacing:1.6,color:OperationalColors.muted}}>ORDER TAKING · REVIEW</Text></View>
+        <Text style={styles.headerTitle}>Your order.</Text><Text style={{color:OperationalColors.muted,fontSize:12,lineHeight:20,marginTop:8}}>Review items and guest details before confirming.</Text>
+        <TouchableOpacity style={styles.tableBadge} onPress={() => setDropdownVisible(true)}><View style={{flex:1}}><Text style={{color:OperationalColors.primary,fontSize:12,fontWeight:'700'}}>{displayTable}</Text><Text style={{fontSize:10,color:OperationalColors.muted,marginTop:5}}>{floor || 'Dining'} · {displayLocalPax} local · {displayForeignPax} foreign</Text></View><Text style={{fontSize:10,color:OperationalColors.primary}}>Details ⌄</Text></TouchableOpacity>
       </View>
 
       {/* TABLE INFO MODAL */}
@@ -1149,8 +1111,11 @@ export default function CartScreen() {
         </TouchableWithoutFeedback>
       </Modal>
 
+      <ScrollView style={{flex:1}} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:hPad,paddingBottom:24}}>
+      <View style={{width:'100%',maxWidth:1100,alignSelf:'center',flexDirection:wide?'row':'column',gap:wide?24:20,alignItems:'flex-start'}}>
+      <View style={{flex:wide?1.4:undefined,width:wide?undefined:'100%',minWidth:0}}>
       {/* ITEMS COUNT & CLEAR CART */}
-      <View style={[styles.actionHeaderRow, { paddingHorizontal: hPad }]}>
+      <View style={[styles.actionHeaderRow, { paddingHorizontal: 0 }]}>
         <Text style={[styles.itemsCountText, { fontSize: clearCartFs + 1 }]}>
           Items: {totalItemsCount}
         </Text>
@@ -1179,18 +1144,7 @@ export default function CartScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* LIST — grouped by category */}
-      <ScrollView
-        style={{ flex: 1 }}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.listContent,
-          {
-            paddingHorizontal: hPad,
-            paddingBottom: listBottomPad + insets.bottom,
-          },
-        ]}
-      >
+      <View style={styles.listContent}>
         {displayCartItems.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>Your cart is empty</Text>
@@ -1240,15 +1194,16 @@ export default function CartScreen() {
             </View>
           </>
         )}
-      </ScrollView>
+      </View>
+      </View>
 
       {/* FOOTER */}
-      <View style={[styles.footer, { padding: footerPad }]}>
+      <View style={[styles.footer, { padding: footerPad, flex:wide?1:undefined, width:wide?undefined:'100%',minWidth:0 }]}><Text style={{fontSize:9,letterSpacing:1.4,color:OperationalColors.muted,marginBottom:20}}>ORDER SUMMARY</Text><View style={{flexDirection:'row',justifyContent:'space-between',marginBottom:20}}><Text style={{fontSize:11,color:OperationalColors.muted}}>Items</Text><Text style={{fontSize:12,color:OperationalColors.text}}>{totalItemsCount}</Text></View>
         <View style={styles.totalRow}>
-          <Text style={[styles.totalLabel, { fontSize: isTablet ? 18 : 16 }]}>
+          <Text style={[styles.totalLabel, { fontSize: 14 }]}>
             Gross Total (Lkr)
           </Text>
-          <Text style={[styles.totalValue, { fontSize: isTablet ? 18 : 16 }]}>
+          <Text style={[styles.totalValue, { fontSize: 14 }]}>
             {total.toFixed(2)}
           </Text>
         </View>
@@ -1265,27 +1220,30 @@ export default function CartScreen() {
               <Text
                 style={[
                   styles.confirmText,
-                  { fontSize: isTablet ? 24 : isSmall ? 16 : 18 },
+                  { fontSize: 12 },
                 ]}
               >
-                Confirm
+                Confirm order
               </Text>
               <Ionicons
                 name="checkmark-circle-outline"
                 size={isTablet ? 28 : 24}
-                color="white"
+                color={OperationalColors.onPrimary}
                 style={{ marginLeft: 8 }}
               />
             </>
           )}
         </TouchableOpacity>
+        <Text style={{fontSize:10,lineHeight:18,color:OperationalColors.muted,marginTop:14}}>Gross item total only. This is not a payment or settlement screen.</Text>
       </View>
+      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'white' },
+const makeStyles = (OperationalColors: AuthColors) => StyleSheet.create({
+
 
   header: {
     flexDirection: 'row',
@@ -1294,23 +1252,10 @@ const styles = StyleSheet.create({
     minHeight: 56,
     position: 'relative',
   },
-  headerTitle: {
-    fontWeight: '500',
-    color: 'black',
-    textAlign: 'center',
-    flex: 1,
-    top: 25,
-  },
-  backButtonAbsolute: { position: 'absolute', left: 20, top: 30, zIndex: 2 },
 
-  tableBadge: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(168,139,98,0.15)',
-    borderRadius: 20,
-    alignItems: 'center',
-    gap: 6,
-    top: 25,
-  },
+
+
+
   tableBadgeText: { color: OperationalColors.text, fontWeight: '600' },
   dropdownArrow: {
     width: 0,
@@ -1365,18 +1310,12 @@ const styles = StyleSheet.create({
   },
   changeTableText: { color: OperationalColors.onPrimary, fontWeight: '700' },
 
-  actionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 45,
-    marginBottom: 5,
-  },
-  itemsCountText: { color: OperationalColors.text, fontWeight: '700' },
-  clearCartBtn: { alignSelf: 'flex-end' },
-  clearCartText: { color: '#DB6161', fontWeight: '500' },
 
-  listContent: { paddingHorizontal: 16, paddingBottom: 100 },
+
+  clearCartBtn: { alignSelf: 'flex-end' },
+
+
+
   emptyContainer: {
     flex: 1,
     alignItems: 'center',
@@ -1385,27 +1324,12 @@ const styles = StyleSheet.create({
   },
   emptyText: { color: OperationalColors.disabled, fontSize: 16, fontWeight: '500' },
   addMoreWrap: { marginTop: 8, marginBottom: 4 },
-  addMoreBtn: {
-    height: 52,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: OperationalColors.primary,
-    backgroundColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addMoreText: { color: OperationalColors.primary, fontSize: 16, fontWeight: '700' },
 
-  itemContainer: { marginTop: 24 },
-  itemContainerReadOnly: { opacity: 0.55 },
-  itemContainerNew: {
-    borderWidth: 1.5,
-    borderColor: OperationalColors.primary,
-    borderRadius: 10,
-    padding: 10,
-    marginTop: 16,
-    backgroundColor: 'rgba(168,139,98,0.04)',
-  },
+
+
+
+
+
   newBadge: {
     backgroundColor: OperationalColors.primary,
     borderRadius: 6,
@@ -1424,27 +1348,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
   },
-  itemName: {
-    fontWeight: '500',
-    color: 'black',
-    flex: 1,
-    flexShrink: 1,
-    minWidth: 0,
-    marginRight: 8,
-  },
-  itemNameReadOnly: { color: OperationalColors.muted },
-  itemPrice: { color: 'black', fontWeight: '400', marginTop: 4 },
-  itemPriceReadOnly: { color: OperationalColors.muted },
+
+
+
+
   itemRemarkBlock: { marginTop: 6, alignSelf: 'stretch' },
-  itemFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 12,
-    width: '100%',
-  },
+
   remarkBtn: { flexShrink: 1 },
-  remarkText: { color: OperationalColors.muted, fontWeight: '600' },
+
   remarkTextReadOnly: { color: OperationalColors.muted },
   remarkPreview: {
     color: OperationalColors.muted,
@@ -1454,43 +1365,20 @@ const styles = StyleSheet.create({
   },
   remarkPreviewReadOnly: { color: OperationalColors.muted },
   quantityContainer: { flexDirection: 'row', alignItems: 'center', gap: 15 },
-  qtyBtn: {
-    borderWidth: 1,
-    borderColor: 'black',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qtyBtnDisabled: { borderColor: OperationalColors.border, backgroundColor: OperationalColors.canvas },
-  qtyText: { fontSize: 18, fontWeight: '500' },
-  qtyTextDisabled: { color: OperationalColors.muted },
-  qtyValue: { fontWeight: '500', minWidth: 20, textAlign: 'center' },
-  qtyValueReadOnly: { color: OperationalColors.muted },
-  divider: {
-    height: 1,
-    backgroundColor: 'rgba(0,0,0,0.1)',
-    marginTop: 20,
-  },
 
-  footer: {
-    padding: 16,
-    borderTopWidth: 5,
-    borderTopColor: 'rgba(0,0,0,0.05)',
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 20,
-  },
-  totalLabel: { fontWeight: '500' },
-  totalValue: { fontWeight: '500' },
-  confirmBtn: {
-    backgroundColor: OperationalColors.accent,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  confirmText: { color: 'white', fontWeight: '700' },
+  qtyBtnDisabled: { borderColor: OperationalColors.border, backgroundColor: OperationalColors.canvas },
+
+  qtyTextDisabled: { color: OperationalColors.muted },
+
+
+
+
+
+
+
+
+
+
 
   remarkModalOverlay: {
     flex: 1,
@@ -1621,18 +1509,40 @@ const styles = StyleSheet.create({
     marginTop: 22,
     marginBottom: 4,
   },
-  sectionHeaderText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: OperationalColors.primary,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    marginRight: 10,
-    flexShrink: 0,
-  },
-  sectionHeaderLine: {
-    flex: 1,
-    height: 3,
-    backgroundColor: 'rgba(114,86,60,0.12)',
+
+
+  ...{
+    container: { flex:1,backgroundColor:OperationalColors.canvas },
+    headerTitle: { fontSize:29,fontWeight:'700' as const,letterSpacing:-1,color:OperationalColors.text,marginTop:22 },
+    backButtonAbsolute: { width:40,minHeight:44,borderWidth:1,borderColor:OperationalColors.border,backgroundColor:OperationalColors.surface,borderRadius:12,alignItems:'center' as const,justifyContent:'center' as const },
+    tableBadge: { flexDirection:'row' as const,gap:12,alignItems:'center' as const,borderWidth:1,borderColor:OperationalColors.border,backgroundColor:OperationalColors.surface,borderRadius:12,padding:14,marginTop:18 },
+    actionHeaderRow: { flexDirection:'row' as const,justifyContent:'space-between' as const,alignItems:'center' as const,marginTop:4,marginBottom:14 },
+    itemsCountText: { fontSize:10,letterSpacing:1,color:OperationalColors.muted },
+    clearCartText: { fontSize:10,color:OperationalColors.primary },
+    listContent: { paddingBottom:10 },
+    itemContainer: { backgroundColor:OperationalColors.surface,borderWidth:1,borderColor:OperationalColors.border,borderRadius:16,padding:17,marginBottom:13 },
+    itemContainerReadOnly: { backgroundColor:OperationalColors.surfaceAlt },
+    itemContainerNew: { borderColor:OperationalColors.primary },
+    itemName: { fontSize:13,fontWeight:'600' as const,color:OperationalColors.text },
+    itemNameReadOnly: { color:OperationalColors.text },
+    itemPrice: { fontSize:11,color:OperationalColors.muted,marginTop:10 },
+    itemPriceReadOnly: { color:OperationalColors.muted },
+    itemFooter: { flexDirection:'row' as const,flexWrap:'wrap' as const,justifyContent:'space-between' as const,alignItems:'center' as const,gap:12,marginTop:16 },
+    remarkText: { color:OperationalColors.primary,fontSize:11 },
+    qtyBtn: { backgroundColor:OperationalColors.surfaceAlt,alignItems:'center' as const,justifyContent:'center' as const },
+    qtyText: { color:OperationalColors.primary,fontSize:18 },
+    qtyValue: { color:OperationalColors.text,fontSize:12 },
+    qtyValueReadOnly: { color:OperationalColors.muted },
+    footer: { backgroundColor:OperationalColors.surface,borderWidth:1,borderColor:OperationalColors.border,borderRadius:17 },
+    totalRow: { flexDirection:'row' as const,flexWrap:'wrap' as const,gap:12,alignItems:'center' as const,justifyContent:'space-between' as const,marginBottom:22 },
+    totalLabel: { color:OperationalColors.muted,fontSize:12 },
+    totalValue: { color:OperationalColors.text,fontSize:22,fontWeight:'700' as const },
+    confirmBtn: { borderRadius:10,backgroundColor:OperationalColors.primary,flexDirection:'row' as const,alignItems:'center' as const,justifyContent:'center' as const,minHeight:48 },
+    confirmText: { color:OperationalColors.onPrimary,fontSize:12,fontWeight:'600' as const },
+    addMoreBtn: { minHeight:46,borderWidth:1,borderStyle:'dashed' as const,borderColor:OperationalColors.border,borderRadius:11,alignItems:'center' as const,justifyContent:'center' as const },
+    addMoreText: { color:OperationalColors.primary,fontSize:11 },
+    divider: { height:0 },
+    sectionHeaderText: { color:OperationalColors.muted,fontSize:9,letterSpacing:1,flexShrink:1 },
+    sectionHeaderLine: { height:1,backgroundColor:OperationalColors.border,flex:1 },
   },
 });

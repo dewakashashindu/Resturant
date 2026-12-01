@@ -1,3 +1,6 @@
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
+import { kdsColour, kdsStyles, kdsPalette } from '../../constants/kdsAppearance';
+import { AppAlert } from '../../services/appAlert';
 import { OperationalColors } from '../../constants/operationalTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -53,7 +56,7 @@ const mainCategoryOrder = (code: string) => (
 
 type PendingAvailability = Record<string, boolean>;
 
-const COLORS = {
+const LIGHT_KDS_COLORS = {
   navy: OperationalColors.primary,
   blue: OperationalColors.primary,
   background: OperationalColors.canvas,
@@ -65,6 +68,7 @@ const COLORS = {
   unavailable: '#D85A52',
   unavailableSoft: '#FCE4E1',
 };
+const COLORS = LIGHT_KDS_COLORS;
 
 const asItem = (row: any): MenuAvailabilityItem | null => {
   const menuItemId = String(row?.MenuItmId ?? row?.menuItmId ?? row?.MenuItemCode ?? '').trim();
@@ -87,6 +91,10 @@ const asItem = (row: any): MenuAvailabilityItem | null => {
 };
 
 export default function KdsUnavailableScreen() {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+  const styles = create_styles(COLORS, OperationalColors, kdsIsDark);
+
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const currentUser = useAuthStore((state) => state.user);
@@ -122,7 +130,7 @@ export default function KdsUnavailableScreen() {
     } catch (error) {
       if (sequence !== requestSequence.current) return;
       console.log('[KDS Unavailable] load failed', error);
-      Alert.alert('Unable to load items', 'Please check the connection and try again.');
+      AppAlert.alert('Unable to load items', 'Please check the connection and try again.');
     } finally {
       if (sequence === requestSequence.current) {
         setIsLoading(false);
@@ -172,7 +180,7 @@ export default function KdsUnavailableScreen() {
       const unavailableCount = Array.isArray(response.data?.unavailableItems)
         ? response.data.unavailableItems.length
         : 0;
-      Alert.alert(
+      AppAlert.alert(
         'Saved',
         unavailableCount > 0
           ? `${updates.length} item change${updates.length === 1 ? '' : 's'} saved. One IT notification was sent to all devices with ${unavailableCount} unavailable item${unavailableCount === 1 ? '' : 's'}.`
@@ -180,7 +188,7 @@ export default function KdsUnavailableScreen() {
       );
     } catch (error) {
       console.log('[KDS Unavailable] batch save failed', error);
-      Alert.alert('Changes not saved', error instanceof Error ? error.message : 'Please check the connection and try again.');
+      AppAlert.alert('Changes not saved', error instanceof Error ? error.message : 'Please check the connection and try again.');
     } finally {
       setIsSaving(false);
     }
@@ -316,7 +324,7 @@ export default function KdsUnavailableScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.navy} />
+      <StatusBar barStyle={kdsIsDark ? 'light-content' : 'dark-content'} backgroundColor={OperationalColors.canvas} />
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 9) }]}>
         <TouchableOpacity
           style={styles.backButton}
@@ -324,7 +332,7 @@ export default function KdsUnavailableScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back to Kitchen Display"
         >
-          <Ionicons name="arrow-back" size={Math.round(22 * f)} color={COLORS.white} />
+          <Ionicons name="arrow-back" size={Math.round(22 * f)} color={OperationalColors.primary} />
         </TouchableOpacity>
         <View style={styles.headerText}>
           <Text style={[styles.eyebrow, { fontSize: 10 * f }]}>KITCHEN DISPLAY</Text>
@@ -539,17 +547,17 @@ export default function KdsUnavailableScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const create_styles = (COLORS: typeof LIGHT_KDS_COLORS, OperationalColors: AuthColors, dark: boolean) => StyleSheet.create(kdsStyles({
   screen: { flex: 1, backgroundColor: COLORS.background },
   // Phone: the list owns the whole width. Tablet: it is capped and centred so
   // rows do not stretch across a 1000 dp screen.
   shell: { flex: 1 },
   shellWide: { width: '100%', maxWidth: 980, alignSelf: 'center' },
-  header: { minHeight: 82, paddingHorizontal: 16, paddingBottom: 13, flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.navy },
-  backButton: { width: 42, height: 42, marginRight: 11, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: 'rgba(248,247,245,0.13)' },
+  header: { minHeight: 82, paddingHorizontal: 16, paddingBottom: 13, flexDirection: 'row', alignItems: 'center', backgroundColor: OperationalColors.canvas },
+  backButton: { width: 42, height: 42, marginRight: 11, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: OperationalColors.surfaceAlt },
   headerText: { flex: 1 },
-  eyebrow: { color: OperationalColors.accentSoft, fontSize: 10, fontWeight: '900', letterSpacing: 1.1 },
-  title: { color: COLORS.white, fontSize: 23, lineHeight: 28, fontWeight: '900', marginTop: 2 },
+  eyebrow: { color: OperationalColors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1.1 },
+  title: { color: OperationalColors.text, fontSize: 23, lineHeight: 28, fontWeight: '900', marginTop: 2 },
   introCard: { marginHorizontal: 14, marginTop: 15, padding: 13, flexDirection: 'row', alignItems: 'flex-start', borderRadius: 15, backgroundColor: COLORS.white, borderWidth: 1, borderColor: OperationalColors.surfaceAlt },
   introIcon: { width: 37, height: 37, marginRight: 10, justifyContent: 'center', alignItems: 'center', borderRadius: 11, backgroundColor: COLORS.unavailableSoft },
   introCopy: { flex: 1 },
@@ -615,4 +623,6 @@ const styles = StyleSheet.create({
   saveButton: { minWidth: 94, minHeight: 43, paddingHorizontal: 13, gap: 6, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderRadius: 12, backgroundColor: COLORS.navy },
   saveButtonDisabled: { opacity: 0.45 },
   saveButtonText: { color: COLORS.white, fontSize: 13, fontWeight: '900' },
-});
+}, dark, OperationalColors));
+
+const styles = create_styles(LIGHT_KDS_COLORS, OperationalColors, false);

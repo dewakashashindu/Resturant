@@ -1,3 +1,4 @@
+import { AppAlert } from './appAlert';
 import { useOpenItemEditor, validateOpenDraft } from './openItemEditor';
 import useItemStore from './itemStore';
 import { ComboSelection, isMenuFlag, normalizeCombos } from './setMenu';
@@ -186,11 +187,11 @@ export const useCartStore = create<CartStore>((set, get) => ({
   setOrderType: (type) => set({ orderType: type }),
 
   addToCart: (item) => {
-    if (get().cartItems.find(x => x.menuItemCode === item.menuItemCode)?.readOnly) { Alert.alert('Read-only item', 'Choose a new item code. Existing confirmed items cannot be changed.'); return; }
+    if (get().cartItems.find(x => x.menuItemCode === item.menuItemCode)?.readOnly) { AppAlert.alert('Read-only item', 'Choose a new item code. Existing confirmed items cannot be changed.'); return; }
     const catalog = useItemStore.getState().items.find(x => String(x.MenuItemCode ?? x.MenuItmId ?? '').trim() === item.menuItemCode);
     if (item.openItm === 'Y' || isMenuFlag(catalog?.AskForPrice)) {
       const current = get().cartItems.find(x => x.menuItemCode === item.menuItemCode);
-      if (current?.readOnly) { Alert.alert('Read-only item', 'Existing open items cannot be changed. Choose a different item code.'); return; }
+      if (current?.readOnly) { AppAlert.alert('Read-only item', 'Existing open items cannot be changed. Choose a different item code.'); return; }
       useOpenItemEditor.getState().open(current ?? { ...item, quantity: 1 });
       return;
     }
@@ -242,7 +243,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
     }
 
     const previous = get().cartItems.find(x => x.menuItemCode === menuItemCode);
-    if (previous?.readOnly) { Alert.alert('Read-only item', 'Existing confirmed items cannot be customised.'); return; }
+    if (previous?.readOnly) { AppAlert.alert('Read-only item', 'Existing confirmed items cannot be customised.'); return; }
     const normalizedItem = normalizeCartItem({ ...previous, ...item, menuItemCode, quantity });
     if (!normalizedItem) return;
     if (normalizedItem.openItm === 'Y') {
@@ -264,7 +265,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
   updateQuantity: (menuItemCode, delta) => {
     const current = get().cartItems.find(x => x.menuItemCode === menuItemCode);
     const catalog = useItemStore.getState().items.find(x => String(x.MenuItemCode ?? x.MenuItmId ?? '').trim() === menuItemCode);
-    if (current?.readOnly) { Alert.alert('Read-only item', 'Existing confirmed items cannot be changed.'); return; }
+    if (current?.readOnly) { AppAlert.alert('Read-only item', 'Existing confirmed items cannot be changed.'); return; }
     if (current && (current.openItm === 'Y' || isMenuFlag(catalog?.AskForPrice)) && delta > 0) { useOpenItemEditor.getState().open(current); return; }
     if (current && (current.setMenu || isMenuFlag(catalog?.SetMenu)) && (delta > 0 || (delta === -1 && current.quantity > 1 && current.comboSelections?.length))) {
       useSetMenuEditor.getState().open(current);

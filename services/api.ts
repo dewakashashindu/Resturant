@@ -1295,12 +1295,19 @@ export const apiClient = {
     }
   },
 
-  /**
-   * One bill, by table number.
-   * `waitMs` asks the server to hold the request until the central system has
-   * merged the order into the POS bill (instead of the screen polling), and
-   * `since` keeps an older bill on the same table out of the answer.
-   */
+  /** Read-only, authenticated and non-cached POS receipt snapshot. */
+  fetchPrintSnapshot: async (tableNo: string, invoiceNo: string) => {
+    const params = new URLSearchParams({ tableNo, invoiceNo });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const response = await fetch(`${getDynamicApiBaseUrl()}/api/billing/print-snapshot?${params}`, { headers: await buildAuthHeaders(), signal: controller.signal });
+      const payload = await parseResponseBody(response);
+      if (!response.ok || !payload?.ok || !payload?.data) throw new Error(payload?.message || 'The POS bill could not be prepared for printing.');
+      return payload.data as import('./billReceipt').BillReceipt;
+    } finally { clearTimeout(timeout); }
+  },
+
   fetchBillByTable: async (tableNo: string, options?: { waitMs?: number; since?: number }) => {
     try {
       const query = new URLSearchParams();

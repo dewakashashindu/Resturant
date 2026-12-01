@@ -1,17 +1,11 @@
-import { OperationalColors } from '../constants/operationalTheme';
+import { ReadableText as Text } from './ReadableText';
+import { AppAlert } from '../services/appAlert';
+import { AuthColors, useAuthTheme } from '../constants/authTheme';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as NavigationBar from 'expo-navigation-bar';
 import { useRouter, useSegments } from 'expo-router';
-import React, { useCallback, useEffect } from 'react';
-import {
-  Alert,
-  Platform,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo } from 'react';
+import { Alert, Platform, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../services/api';
 import { useAuthStore } from '../services/authStore';
@@ -45,13 +39,14 @@ const TABS = [
   },
 ] as const;
 
-const BAR_COLOR = OperationalColors.surface;
 
 export const BOTTOM_BAR_HEIGHT = 72;
 
 // ─── Component ───────────────────────────────────────────────────────────────
 export default function BottomBar() {
   const router   = useRouter();
+  const { colors: OperationalColors } = useAuthTheme();
+  const styles = useMemo(() => createStyles(OperationalColors), [OperationalColors]);
   const segments = useSegments();
   const insets   = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -108,7 +103,7 @@ export default function BottomBar() {
   }, [clearSession, router]);
 
   const confirmLogout = useCallback(() => {
-    Alert.alert('Logout', 'Are you sure?', [
+    AppAlert.alert('Logout', 'Are you sure?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Logout', style: 'destructive', onPress: () => void handleLogout() },
     ]);
@@ -188,7 +183,9 @@ export default function BottomBar() {
 }
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
+const createStyles = (OperationalColors: AuthColors) => {
+const BAR_COLOR = OperationalColors.surface;
+return StyleSheet.create({
   wrapper: {
     backgroundColor: BAR_COLOR,
     overflow: 'hidden',
@@ -251,3 +248,4 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(248,247,245,0.25)',
   },
 });
+};

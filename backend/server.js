@@ -6129,6 +6129,7 @@ app.post('/api/add-billing-item', withDeadlockRetry(billingAddItemHandler, 'add-
 app.post('/api/billing/remove-item', withDeadlockRetry(billingRemoveItemHandler, 'remove-billing-item'));
 app.post('/api/remove-billing-item', withDeadlockRetry(billingRemoveItemHandler, 'remove-billing-item'));
 app.get('/api/billing/active-items', getActiveBillItemsHandler);
+app.get('/api/billing/print-snapshot', require('./printBills').createHandler({sql,getPool:()=>poolPromise,authorize:req=>getBearerUserInfo(req,'').authenticated===true}));
 
 const PORT = sysConfig.PORT || 3000;
 app.listen(PORT, '0.0.0.0', () => {

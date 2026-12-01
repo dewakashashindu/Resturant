@@ -1,24 +1,16 @@
-import AuthBackground from '../../components/AuthBackground';
+import { ReadableText as Text } from '../../components/ReadableText';
+import { AppAlert } from '../../services/appAlert';
+import { useAuthTheme } from '../../constants/authTheme';
+import ServerAddressDialog, { ServerAddressFeedback } from '../../components/ServerAddressDialog';
+import MenuSyncOrbit from '../../components/MenuSyncOrbit';
+import { AuthTextInput as TextInput, AuthKeyboardForm } from '../../components/AuthKeyboardForm';
+import { useAuthFormShake } from '../../hooks/useAuthFormShake';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { OperationalColors } from '../../constants/operationalTheme';
+import { OperationalColors as BaseOperationalColors } from '../../constants/operationalTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AccessibilityInfo, Animated, Alert, Image, Keyboard, Platform, StatusBar, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 
 import { apiClient, setBackendIP } from '../../services/api';
 import {
@@ -38,6 +30,23 @@ import useItemStore, {
 import { AUTH_SESSION_KEYS, storage } from '../../services/storage';
 
 export default function LoginScreen() {
+  const { isDark, colors: OperationalColors } = useAuthTheme();
+  const styles = useMemo(() => createStyles(OperationalColors), [OperationalColors]);
+  const errorColor = isDark ? '#F09885' : '#D32F2F';
+  const { offset: formShake, shake: shakeLoginForm } = useAuthFormShake();
+
+  const entrance = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    let active = true;
+    let animation: Animated.CompositeAnimation | undefined;
+    AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
+      if (!active || reduce) return;
+      entrance.setValue(0);
+      animation = Animated.timing(entrance, { toValue: 1, duration: 280, useNativeDriver: true });
+      animation.start();
+    }).catch(() => {});
+    return () => { active = false; animation?.stop(); };
+  }, [entrance]);
   const [username, setUsername]           = useState('');
   const [password, setPassword]           = useState('');
   const [showPassword, setShowPassword]   = useState(false);
@@ -51,6 +60,7 @@ export default function LoginScreen() {
   const [isBiometricChecking, setIsBiometricChecking] = useState(false);
 
   const [serverExpanded, setServerExpanded] = useState(false);
+  const [serverAddressFeedback, setServerAddressFeedback] = useState<ServerAddressFeedback | null>(null);
   const [devIP, setDevIP] = useState((global as any).backendIP || '192.168.8.100');
 
   const router = useRouter();
@@ -67,19 +77,20 @@ export default function LoginScreen() {
   const isTablet = !isLandscape && width >= 600;
   const isSmall  = isLandscape || height < 700;
 
-  const logoW = Math.min(340, width * 0.78);
-  const logoH = isLandscape ? 52 : isTablet ? 122 : isSmall ? 82 : 98;
-  const logoMT = isLandscape ? 4 : isSmall ? 16 : 24;
-  const titleFs = isLandscape ? 22 : isTablet ? 32 : 27;
+  const splitLayout = width >= 650;
+  const logoW = width < 360 ? 126 : 141;
+  const logoH = 53;
+  const logoMT = 0;
+  const titleFs = width < 360 ? 29 : 32;
   const subtitleFs = 13;
-  const headerMT = isLandscape ? 10 : 22;
+  const headerMT = isLandscape ? 26 : 38;
   const inputH = isLandscape ? 48 : 54;
-  const inputFs = 14;
-  const inputMT = isLandscape ? 14 : 22;
+  const inputFs = 13;
+  const inputMT = isLandscape ? 20 : 28;
   const inputRadius = 14;
   const btnH = 54;
-  const btnFs = 16;
-  const btnMT = 26;
+  const btnFs = 13;
+  const btnMT = 22;
   const btnRadius = 13;
   const forgotFs = 12;
   const forgotMT = 14;
@@ -139,7 +150,7 @@ export default function LoginScreen() {
     if (!availability.available || isBiometricLoginEnabled() || !isBiometricPromptEnabled()) return;
 
     const shouldEnable = await new Promise<boolean>((resolve) => {
-      Alert.alert(
+      AppAlert.alert(
         'Enable biometric sign in?',
         `${availability.label} can be used instead of typing your password on this approved device.`,
         [
@@ -154,9 +165,9 @@ export default function LoginScreen() {
     const result = await enableBiometricLogin(session);
     if (result.ok) {
       setBiometricEnabled(true);
-      Alert.alert('Biometric sign in enabled', 'You can use your fingerprint or face unlock on your next sign in.');
+      AppAlert.alert('Biometric sign in enabled', 'You can use your fingerprint or face unlock on your next sign in.');
     } else {
-      Alert.alert('Biometric setup', result.message);
+      AppAlert.alert('Biometric setup', result.message);
     }
   };
 
@@ -227,7 +238,7 @@ export default function LoginScreen() {
   // IDs or station names are shown anywhere on this screen.
   const confirmDeviceSwitch = (): Promise<boolean> =>
     new Promise<boolean>((resolve) => {
-      Alert.alert(
+      AppAlert.alert(
         'Already signed in elsewhere',
         'This account is already signed in on another device. Sign out there and continue here?',
         [
@@ -240,7 +251,7 @@ export default function LoginScreen() {
 
   const confirmWorkstationTakeover = (): Promise<boolean> =>
     new Promise<boolean>((resolve) => {
-      Alert.alert(
+      AppAlert.alert(
         'Workstation in use',
         'This workstation is already signed in with another account. Remove that sign-in and assign this workstation to you?',
         [
@@ -277,6 +288,7 @@ export default function LoginScreen() {
     });
 
     if (!isUsernameValid || !isPasswordValid) {
+      shakeLoginForm();
       console.log('[Login] stopped before API call because validation failed');
       return;
     }
@@ -317,6 +329,7 @@ export default function LoginScreen() {
         } else {
           setPasswordError(msg || 'Login failed. Please try again.');
         }
+        shakeLoginForm();
         return;
       }
 
@@ -348,7 +361,7 @@ export default function LoginScreen() {
           const deviceId = await getUniqueDeviceId();
 
           if (!deviceId) {
-            Alert.alert(
+            AppAlert.alert(
               'Device Error',
               'Could not identify this device. Please check app permissions and try again.'
             );
@@ -424,7 +437,7 @@ export default function LoginScreen() {
             });
           } catch (fetchError) {
             console.log('[Login] Device check-in fetch failed:', fetchError);
-            Alert.alert(
+            AppAlert.alert(
               'Connection Error',
               'Unable to reach the server. Please check your network connection and try again.'
             );
@@ -432,7 +445,7 @@ export default function LoginScreen() {
           }
 
           if (!deviceCheckOk || deviceData?.status === 'pending') {
-            Alert.alert(
+            AppAlert.alert(
               'Approval Pending',
               `Your credentials are correct, but this device is not yet approved.\n\nDevice ID:\n${deviceId}\n\nPlease ask your manager to approve this device.`
             );
@@ -445,7 +458,7 @@ export default function LoginScreen() {
             : null;
         } catch (deviceError) {
           console.log('[Login] Device Check Error:', deviceError);
-          Alert.alert(
+          AppAlert.alert(
             'Connection Error',
             'Unable to verify device identity. Please ensure the backend server is running.'
           );
@@ -487,6 +500,7 @@ export default function LoginScreen() {
 
       } else {
         setPasswordError('Login succeeded but no token was returned.');
+        shakeLoginForm();
         return;
       }
 
@@ -495,6 +509,7 @@ export default function LoginScreen() {
       setPasswordError(
         'Cannot connect to server. Check backend URL and server status.'
       );
+      shakeLoginForm();
     }
     // ─── END USER AUTHENTICATION ─────────────────────────────────────────────────
   };
@@ -589,64 +604,82 @@ export default function LoginScreen() {
 
   // ─── DEV IP CONFIRM ──────────────────────────────────────────────────────────
   const handleConfirmIP = () => {
+    Keyboard.dismiss();
     const formattedIP = devIP.trim();
     if (!formattedIP) {
-      Alert.alert('IP Error', 'Please enter a valid IP address.');
+      setServerAddressFeedback({ kind: 'invalid' });
       return;
     }
     setBackendIP(formattedIP);
-    Alert.alert('IP Configured', `Backend IP set to: ${formattedIP}`);
+    setServerAddressFeedback({ kind: 'saved', address: formattedIP });
   };
 
   const EyeIcon = ({ visible }: { visible: boolean }) => (
     <Ionicons
       name={visible ? 'eye' : 'eye-off'}
       size={eyeSize}
-      color="rgba(0,0,0,0.5)"
+      color={OperationalColors.muted}
     />
   );
 
   // ─── RENDER ───────────────────────────────────────────────────────────────────
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right', 'bottom']}>
-      <AuthBackground />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingBottom: 28 }}>
-      <View style={[styles.form, { paddingHorizontal: hPad }]}>
-      <StatusBar barStyle="dark-content" backgroundColor={OperationalColors.onPrimary} />
+      <AuthKeyboardForm>
+      <View style={[styles.page, splitLayout && styles.pageSplit]}>
+      {splitLayout && <View style={[styles.brandAside, { backgroundColor: isDark ? '#3E3022' : '#E7D9C2' }]}>
+        <Text style={styles.asideEyebrow}>MILA MIRISSA / STAFF ACCESS</Text>
+        <View><View style={styles.welcomeAccent} /><Text style={styles.asideTitle}>A warm welcome.{'\n'}A smooth service.</Text>
+        <Text style={styles.asideBody}>Your restaurant workspace, ready when you are.</Text></View>
+        <Text style={styles.asideFooter}>THOUGHTFULLY SIMPLE.{'\n'}From the first order to the last guest.</Text>
+      </View>}
+      <View style={[styles.formColumn, splitLayout && { flex: 0.58 }]}>
+      <Animated.View style={[styles.form, { paddingHorizontal: splitLayout ? 40 : hPad, paddingTop: splitLayout ? 40 : 30, opacity: entrance, transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
 
-      {/* LOGO */}
-      <View style={[styles.logoContainer, { marginTop: logoMT }]}>
-        <Image
-          source={require('../../assets/images/millamirissa.png')}
-          style={{ width: logoW, height: logoH }}
-          resizeMode="contain"
-        />
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={OperationalColors.canvas} />
+
+      {/* Same approved preview layout in both modes. */}
+      <View style={[styles.darkBrandRow, { marginTop: logoMT }]}>
+        <View style={isDark ? styles.darkLogoPlate : undefined}>
+          <Image
+            source={require('../../assets/images/millamirissa.png')}
+            style={{ width: logoW, height: logoH }}
+            resizeMode="contain"
+            accessible accessibilityLabel="Mila Mirissa"
+          />
+        </View>
+        <View style={styles.staffBadge}><Text style={styles.staffBadgeText}>STAFF ACCESS</Text></View>
       </View>
 
-      {/* HEADER */}
       <View style={{ marginTop: headerMT }}>
-        <Text style={[styles.title, { fontSize: titleFs }]}>Welcome back</Text>
-        <Text style={[styles.subtitle, { fontSize: subtitleFs }]}>
+        <View style={styles.welcomeAccent} />
+        <Text style={[styles.title, { fontSize: titleFs, letterSpacing: -1.1, fontWeight: '700' }]}>
+          Welcome back.
+        </Text>
+        <Text style={[styles.subtitle, { fontSize: subtitleFs, lineHeight: 21, marginTop: 5 }]}>
           Sign in to continue to your workspace.
         </Text>
       </View>
 
+      <Animated.View style={{ transform: [{ translateX: formShake }] }}>
       {/* USERNAME */}
       <View style={{ marginTop: inputMT }}>
         <Text style={styles.fieldLabel}>Username</Text>
+        <View style={[styles.inputWrapper, { height: inputH, borderRadius: inputRadius, borderColor: usernameError ? errorColor : OperationalColors.border }]}>
+        <Ionicons name="person-outline" size={18} color={OperationalColors.muted} />
         <TextInput
           placeholder="Enter your username"
-          placeholderTextColor="rgba(0,0,0,0.4)"
+          placeholderTextColor={isDark ? OperationalColors.muted : "rgba(0,0,0,0.4)"}
+          keyboardAppearance={isDark ? "dark" : "light"}
           autoCapitalize="none"
           autoCorrect={false}
           style={[
-            styles.input,
+            styles.inputInner,
             {
               height:       inputH,
               fontSize:     inputFs,
               borderRadius: inputRadius,
-              borderColor:  usernameError ? '#D32F2F' : OperationalColors.border,
+              borderColor:  usernameError ? errorColor : OperationalColors.border,
             },
           ]}
           value={username}
@@ -677,6 +710,7 @@ export default function LoginScreen() {
             }
           }}
         />
+        </View>
         {usernameChecking ? (
           <View style={styles.errorRow}>
             <Text style={[styles.errorText, { color: OperationalColors.primary }]}>
@@ -685,8 +719,8 @@ export default function LoginScreen() {
           </View>
         ) : usernameError ? (
           <View style={styles.errorRow}>
-            <Ionicons name="alert-circle" size={14} color="#D32F2F" style={{ marginTop: 1 }} />
-            <Text style={styles.errorText}>{usernameError}</Text>
+            <Ionicons name="alert-circle" size={14} color={errorColor} style={{ marginTop: 1 }} />
+            <Text style={[styles.errorText, { color: errorColor }]}>{usernameError}</Text>
           </View>
         ) : null}
       </View>
@@ -700,13 +734,17 @@ export default function LoginScreen() {
             {
               height:       inputH,
               borderRadius: inputRadius,
-              borderColor:  passwordError ? '#D32F2F' : OperationalColors.border,
+              borderColor:  passwordError ? errorColor : OperationalColors.border,
             },
           ]}
         >
+          <Ionicons name="lock-closed-outline" size={18} color={OperationalColors.muted} />
           <TextInput
             placeholder="Enter your password"
-            placeholderTextColor="rgba(0,0,0,0.4)"
+            placeholderTextColor={isDark ? OperationalColors.muted : "rgba(0,0,0,0.4)"}
+            keyboardAppearance={isDark ? "dark" : "light"}
+            autoCapitalize="none"
+            autoCorrect={false}
             secureTextEntry={!showPassword}
             style={[styles.inputInner, { fontSize: inputFs }]}
             value={password}
@@ -718,6 +756,8 @@ export default function LoginScreen() {
           />
           <TouchableOpacity
             style={styles.eyeBtn}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? "Hide password" : "Show password"}
             onPress={() => setShowPassword((v) => !v)}
           >
             <EyeIcon visible={showPassword} />
@@ -725,8 +765,8 @@ export default function LoginScreen() {
         </View>
         {passwordError ? (
           <View style={styles.errorRow}>
-            <Ionicons name="alert-circle" size={14} color="#D32F2F" style={{ marginTop: 1 }} />
-            <Text style={styles.errorText}>{passwordError}</Text>
+            <Ionicons name="alert-circle" size={14} color={errorColor} style={{ marginTop: 1 }} />
+            <Text style={[styles.errorText, { color: errorColor }]}>{passwordError}</Text>
           </View>
         ) : null}
       </View>
@@ -757,8 +797,10 @@ export default function LoginScreen() {
       </TouchableOpacity>
 
       {biometricEnabled ? (
+        <>
+        <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orText}>or use biometrics</Text><View style={styles.orLine} /></View>
         <TouchableOpacity
-          style={[styles.biometricButton, { height: btnH, borderRadius: btnRadius, marginTop: isSmall ? 10 : 14 }]}
+          style={[styles.biometricButton, { minHeight: 49, borderRadius: btnRadius }]}
           onPress={handleBiometricLogin}
           disabled={isBiometricChecking || isSyncing}
           activeOpacity={0.85}
@@ -776,6 +818,7 @@ export default function LoginScreen() {
             </>
           )}
         </TouchableOpacity>
+        </>
       ) : null}
 
       {/* SIGN UP */}
@@ -797,7 +840,7 @@ export default function LoginScreen() {
       {serverExpanded && <View style={styles.devContainer}>
         <TextInput
           placeholder="Dev IP (e.g. 192.168.1.50)"
-          placeholderTextColor="rgba(0,0,0,0.3)"
+          placeholderTextColor={isDark ? OperationalColors.muted : "rgba(0,0,0,0.3)"}
           style={[
             styles.devInput,
             {
@@ -825,37 +868,37 @@ export default function LoginScreen() {
         </TouchableOpacity>
       </View>}
 
+      <Text style={styles.loginFooter}>MILA MIRISSA · RESTAURANT WORKSPACE</Text>
+      </Animated.View>
+      </Animated.View>
       </View>
-      </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
+      </AuthKeyboardForm>
       {isSyncing && isDailyFirstSync ? (
-        <View style={styles.dailySyncOverlay}>
-          <View style={styles.dailySyncCard}>
-            <View style={styles.dailySyncIcon}>
-              <ActivityIndicator size="large" color={OperationalColors.onPrimary} />
-            </View>
-            <Text style={styles.dailySyncTitle}>Daily Menu Update</Text>
-            <Text style={styles.dailySyncSubtitle}>Preparing today’s menu for you</Text>
-            <View style={styles.dailySyncProgressHeader}>
-              <Text style={styles.dailySyncStage} numberOfLines={1}>{syncStage || 'Starting update...'}</Text>
-              <Text style={styles.dailySyncPercent}>{syncProgress}%</Text>
-            </View>
-            <View style={styles.dailySyncTrack}>
-              <View style={[styles.dailySyncFill, { width: `${Math.max(0, Math.min(100, syncProgress))}%` }]} />
-            </View>
-            <Text style={styles.dailySyncNote}>Please keep the app open until the update finishes.</Text>
-          </View>
-        </View>
+        <MenuSyncOrbit progress={syncProgress} stage={syncStage} />
       ) : null}
 
+      <ServerAddressDialog feedback={serverAddressFeedback} onClose={() => setServerAddressFeedback(null)} />
     </SafeAreaView>
   );
 }
 
 // ─── STYLES ───────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  form: { width: '100%', maxWidth: 520, alignSelf: 'center' },
-  fieldLabel: { color: OperationalColors.primary, fontSize: 12, fontWeight: '600', marginBottom: 8 },
+const createStyles = (OperationalColors: { [K in keyof typeof BaseOperationalColors]: string }) => StyleSheet.create({
+  page: { flex: 1, width: '100%' },
+  pageSplit: { flexDirection: 'row' },
+  formColumn: { width: '100%', justifyContent: 'center', alignItems: 'center' },
+  form: { width: '100%', maxWidth: 460, alignSelf: 'center', paddingBottom: 24 },
+  brandAside: { flex: 0.42, padding: 32, justifyContent: 'space-between', minHeight: 640 },
+  asideEyebrow: { color: OperationalColors.primary, fontSize: 10, letterSpacing: 1.8 },
+  asideTitle: { color: OperationalColors.text, fontSize: 34, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', lineHeight: 43, marginBottom: 18 },
+  asideBody: { color: OperationalColors.muted, fontSize: 12, lineHeight: 23 },
+  asideFooter: { color: OperationalColors.primary, fontSize: 10, lineHeight: 20 },
+  orRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginVertical: 18 },
+  orLine: { flex: 1, height: 1, backgroundColor: OperationalColors.border },
+  orText: { color: OperationalColors.muted, fontSize: 10 },
+  loginFooter: { color: OperationalColors.muted, fontSize: 9, letterSpacing: 0.4, textAlign: 'center', lineHeight: 17, marginTop: 18 },
+  fieldLabel: { color: OperationalColors.text, fontSize: 11, fontWeight: '600', marginBottom: 8 },
   serverRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, paddingVertical: 11, borderWidth: 1, borderColor: OperationalColors.border, borderRadius: 13, backgroundColor: OperationalColors.surfaceAlt },
   serverLabel: { flex: 1, color: OperationalColors.primary, fontSize: 12 },
   serverAction: { color: OperationalColors.primary, fontSize: 12 },
@@ -932,6 +975,11 @@ const styles = StyleSheet.create({
   dailySyncFill: { height: '100%', borderRadius: 8, backgroundColor: OperationalColors.primary },
   dailySyncNote: { color: OperationalColors.muted, fontSize: 11, textAlign: 'center', lineHeight: 17, marginTop: 13 },
 
+  darkBrandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 },
+  darkLogoPlate: { backgroundColor: OperationalColors.surface, borderRadius: 11, paddingHorizontal: 13, paddingVertical: 5 },
+  staffBadge: { borderWidth: 1, borderColor: OperationalColors.border, borderRadius: 20, paddingHorizontal: 11, paddingVertical: 9 },
+  staffBadgeText: { fontSize: 9, letterSpacing: 1.4, color: OperationalColors.muted },
+  welcomeAccent: { width: 36, height: 3, borderRadius: 3, backgroundColor: OperationalColors.accent, marginBottom: 19 },
   logoContainer: {
     alignItems: 'center',
   },
@@ -959,7 +1007,8 @@ const styles = StyleSheet.create({
     borderWidth:       1,
     flexDirection:     'row',
     alignItems:        'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 13,
+    gap: 10,
     backgroundColor:   OperationalColors.surface,
   },
 
@@ -971,6 +1020,8 @@ const styles = StyleSheet.create({
 
   eyeBtn: {
     paddingLeft:    8,
+    minWidth:       44,
+    minHeight:      44,
     justifyContent: 'center',
     alignItems:     'center',
   },
@@ -1022,6 +1073,7 @@ const styles = StyleSheet.create({
   signupContainer: {
     flexDirection:  'row',
     justifyContent: 'center',
+    flexWrap: 'wrap',
   },
 
   signupText: {
@@ -1046,7 +1098,7 @@ const styles = StyleSheet.create({
   devInput: {
     flex:              2.2,
     borderWidth:       1.5,
-    borderColor:       '#B0BEC5',
+    borderColor:       OperationalColors.border,
     paddingHorizontal: 14,
     color:             OperationalColors.text,
     backgroundColor:   OperationalColors.canvas,
@@ -1055,7 +1107,7 @@ const styles = StyleSheet.create({
 
   devConfirmBtn: {
     flex:            1,
-    backgroundColor: OperationalColors.text,
+    backgroundColor: OperationalColors.primary,
     justifyContent:  'center',
     alignItems:      'center',
   },

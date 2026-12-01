@@ -1,8 +1,9 @@
-import { OperationalColors } from '../constants/operationalTheme';
+import { AuthColors, useAuthTheme } from '../constants/authTheme';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
     Animated,
+    AccessibilityInfo,
     Easing,
     Modal,
     StyleSheet,
@@ -19,6 +20,8 @@ interface Props {
 }
 
 export default function PasswordUpdatedModal({ visible, onClose, onSignIn }: Props) {
+  const { colors: OperationalColors } = useAuthTheme();
+  const styles = useMemo(() => createStyles(OperationalColors), [OperationalColors]);
   const { width, height } = useWindowDimensions();
   const isTablet = width  >= 600;
   const isSmall  = height < 700;
@@ -30,12 +33,17 @@ export default function PasswordUpdatedModal({ visible, onClose, onSignIn }: Pro
       return;
     }
 
-    Animated.timing(popAnim, {
-      toValue: 1,
-      duration: 420,
-      easing: Easing.out(Easing.back(1.4)),
-      useNativeDriver: true,
-    }).start();
+    let active = true;
+    let animation: Animated.CompositeAnimation | undefined;
+    AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
+      if (!active) return;
+      if (reduce) { popAnim.setValue(1); return; }
+      animation = Animated.timing(popAnim, {
+        toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+      });
+      animation.start();
+    }).catch(() => { if (active) popAnim.setValue(1); });
+    return () => { active = false; animation?.stop(); };
   }, [popAnim, visible]);
 
   // ── AUTO NAVIGATE AFTER 3 SECONDS ──────────────
@@ -51,7 +59,7 @@ export default function PasswordUpdatedModal({ visible, onClose, onSignIn }: Pro
   }, [visible, onClose, onSignIn]);
 
   // ── RESPONSIVE ──────────────────────────────
-  const cardW       = isTablet ? 340 : isSmall ? 260 : 300;
+  const cardW       = Math.min(width - 32, isTablet ? 340 : isSmall ? 260 : 300);
   const cardPad     = isTablet ? 32  : isSmall ? 20  : 24;
   const imgSize     = isTablet ? 160 : isSmall ? 100 : 135;
   const imgCardW    = isTablet ? 220 : isSmall ? 160 : 183;
@@ -123,7 +131,7 @@ export default function PasswordUpdatedModal({ visible, onClose, onSignIn }: Pro
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (OperationalColors: AuthColors) => StyleSheet.create({
   // ── OVERLAY ─────────────────────────────────────
   overlay: {
     flex: 1,
@@ -172,7 +180,7 @@ const styles = StyleSheet.create({
   iconWrap: {
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#3178a2',
+    backgroundColor: OperationalColors.primary,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.18,

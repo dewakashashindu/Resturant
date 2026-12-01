@@ -1,3 +1,6 @@
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
+import { kdsColour, kdsStyles, kdsPalette } from '../../constants/kdsAppearance';
+import { AppAlert } from '../../services/appAlert';
 import { OperationalColors } from '../../constants/operationalTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
@@ -78,7 +81,7 @@ type KdsOrderGroup = {
   items: KdsItem[];
 };
 
-const COLORS = {
+const LIGHT_KDS_COLORS = {
   background: OperationalColors.canvas,
   navy: OperationalColors.primary,
   blue: OperationalColors.primary,
@@ -92,6 +95,7 @@ const COLORS = {
   white: OperationalColors.onPrimary,
   danger: '#D85A52',
 };
+const COLORS = LIGHT_KDS_COLORS;
 
 type KdsUiMetrics = { styles: any; scale: number; layout: KdsLayout | null };
 // KDS and BDS share this context so cards, typography and touch targets scale
@@ -570,6 +574,9 @@ type SeverityPillProps = {
  * NORMAL never blinks: it is the calm state and every board always has some.
  */
 function SeverityPill({ styles, severity, count, onPress }: SeverityPillProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   const hasValue = count > 0;
   const shouldBlink = hasValue && severity !== 'normal';
   const pulse = React.useRef(new Animated.Value(1)).current;
@@ -625,10 +632,13 @@ type SeveritySummaryProps = {
   onPressSeverity?: (level: AlertLevel) => void;
 };
 function SeveritySummary({ title, titleColor, summary, onPressSeverity }: SeveritySummaryProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   const { styles } = React.useContext(KdsUiContext);
   return (
     <View style={styles.severitySummary}>
-      <Text style={[styles.severitySummaryTitle, titleColor ? { color: titleColor } : null]}>{title}</Text>
+      <Text style={[styles.severitySummaryTitle, titleColor ? { color: kdsColour(titleColor, 'color', kdsIsDark, OperationalColors) } : null]}>{title}</Text>
       <View style={styles.severityPills}>
         {SEVERITY_KEYS.map((key) => (
           <SeverityPill
@@ -662,6 +672,9 @@ function KdsOrderItemRow({
   onPress,
   onTodoItemLongPress,
 }: KdsOrderItemRowProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   const { styles, scale } = React.useContext(KdsUiContext);
   const heldLongEnough = useRef(false);
   return (
@@ -705,6 +718,9 @@ type TodoSearchResultProps = {
 
 /** A compact, complete row shown only for To-Do item-name/item-ID searches. */
 function TodoSearchResult({ item, disabled, onPress }: TodoSearchResultProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   const { styles, scale } = React.useContext(KdsUiContext);
   return (
     <TouchableOpacity
@@ -751,6 +767,9 @@ type OrderTableBadgeProps = { order: KdsOrderGroup; takeAway: boolean; disabled:
 
 /** Display-only table marker. Whole-order drag/drop is intentionally removed. */
 function OrderTableBadge({ order, takeAway, disabled }: OrderTableBadgeProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   const { styles } = React.useContext(KdsUiContext);
   return (
     <View style={[styles.tableBadge, disabled && styles.tableBadgeUpdating]}>
@@ -785,6 +804,9 @@ function OrderGroup({
   queueMoreQuantityForItem,
   onShowDetails,
 }: OrderGroupProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   const { styles, scale, layout: chromeLayout } = React.useContext(KdsUiContext);
   const takeAway = order.orderMode.toUpperCase().includes('TAKE') || order.tableNo.toUpperCase().startsWith('TA');
   const cardAlertLevel = orderAlertLevel(order, now, waitingConfig);
@@ -891,6 +913,9 @@ function TodoItemGroup({
   onOpenItem,
   onOpenLine,
 }: TodoItemGroupProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   const { styles, scale } = React.useContext(KdsUiContext);
   const totalQty = rows.reduce((total, row) => total + row.quantity, 0);
   return (
@@ -975,6 +1000,9 @@ function TodoItemSheet({
   onToggleAll,
   onMove,
 }: TodoItemSheetProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   const { styles, scale, layout: sheetLayout } = React.useContext(KdsUiContext);
   const iconSize = (size: number) => Math.round(size * scale);
   const selectedLines = rows.filter((row) => selectedIds.includes(row.id));
@@ -1115,6 +1143,9 @@ function SeverityCardSheet({
   onToggleAll,
   onMove,
 }: SeverityCardSheetProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   const { styles, scale, layout: sheetLayout } = React.useContext(KdsUiContext);
   const iconSize = (size: number) => Math.round(size * scale);
   const rows = groups.reduce<KdsItem[]>((all, group) => all.concat(group.rows), []);
@@ -1148,9 +1179,9 @@ function SeverityCardSheet({
             <View style={styles.detailsHeaderCopy}>
               <Text style={styles.detailsEyebrow}>{goingToProgress ? 'TO DO · SELECTED ORDERS' : 'IN PROGRESS · SELECTED ORDERS'}</Text>
               <View style={styles.severityTitleRow}>
-                <View style={[styles.severityDot, { backgroundColor: theme.accent }]} />
-                <View style={[styles.severityTitlePill, { backgroundColor: theme.tint, borderColor: theme.line }]}>
-                  <Text style={[styles.detailsTitle, styles.severityTitleText, { color: theme.strong }]} numberOfLines={1}>
+                <View style={[styles.severityDot, { backgroundColor: kdsColour(theme.accent, 'backgroundColor', kdsIsDark, OperationalColors) }]} />
+                <View style={[styles.severityTitlePill, { backgroundColor: kdsColour(theme.tint, 'backgroundColor', kdsIsDark, OperationalColors), borderColor: kdsColour(theme.line, 'borderColor', kdsIsDark, OperationalColors) }]}>
+                  <Text style={[styles.detailsTitle, styles.severityTitleText, { color: kdsColour(theme.strong, 'color', kdsIsDark, OperationalColors) }]} numberOfLines={1}>
                     {severityLevelLabel(level)}
                   </Text>
                 </View>
@@ -1177,14 +1208,14 @@ function SeverityCardSheet({
           </View>
 
           <TouchableOpacity
-            style={[styles.selectAllButton, { backgroundColor: theme.tint, borderWidth: 1, borderColor: theme.line }]}
+            style={[styles.selectAllButton, { backgroundColor: kdsColour(theme.tint, 'backgroundColor', kdsIsDark, OperationalColors), borderWidth: 1, borderColor: kdsColour(theme.line, 'borderColor', kdsIsDark, OperationalColors) }]}
             onPress={() => onToggleAll(rows)}
             disabled={busy || rows.length === 0}
             accessibilityRole="button"
             accessibilityLabel={allSelected ? 'Clear all orders' : 'Select all orders'}
           >
             <Ionicons name={allSelected ? 'checkbox' : 'square-outline'} size={iconSize(16)} color={theme.accent} />
-            <Text style={[styles.selectAllText, { color: theme.strong }]}>{allSelected ? 'Clear all' : 'Select all'}</Text>
+            <Text style={[styles.selectAllText, { color: kdsColour(theme.strong, 'color', kdsIsDark, OperationalColors) }]}>{allSelected ? 'Clear all' : 'Select all'}</Text>
           </TouchableOpacity>
           <Text style={styles.detailsHint}>
             Tap an item to select all of its orders, or tap a single order. Only the ticked orders move to {goingToProgress ? 'In Progress' : 'Done'}.
@@ -1201,7 +1232,7 @@ function SeverityCardSheet({
                     style={[
                       styles.severityGroupHead,
                       groupChecked && styles.severityGroupHeadOn,
-                      groupChecked && { backgroundColor: theme.tint, borderColor: theme.line },
+                      groupChecked && { backgroundColor: kdsColour(theme.tint, 'backgroundColor', kdsIsDark, OperationalColors), borderColor: kdsColour(theme.line, 'borderColor', kdsIsDark, OperationalColors) },
                     ]}
                     onPress={() => onToggleGroup(group.rows)}
                     disabled={busy}
@@ -1215,8 +1246,8 @@ function SeverityCardSheet({
                       size={iconSize(20)}
                       color={groupChecked || groupPartial ? theme.accent : OperationalColors.muted}
                     />
-                    <View style={[styles.detailsQty, groupChecked && { backgroundColor: theme.tint }]}>
-                      <Text style={[styles.detailsQtyText, groupChecked && { color: theme.accent }]}>{group.quantity}×</Text>
+                    <View style={[styles.detailsQty, groupChecked && { backgroundColor: kdsColour(theme.tint, 'backgroundColor', kdsIsDark, OperationalColors) }]}>
+                      <Text style={[styles.detailsQtyText, groupChecked && { color: kdsColour(theme.accent, 'color', kdsIsDark, OperationalColors) }]}>{group.quantity}×</Text>
                     </View>
                     <View style={styles.detailsItemCopy}>
                       <Text style={styles.severityGroupName} numberOfLines={1}>{group.code} · {group.name}</Text>
@@ -1234,7 +1265,7 @@ function SeverityCardSheet({
                           style={[
                             styles.detailsItem,
                             checked && styles.detailsItemSelected,
-                            checked && { backgroundColor: theme.tint, borderColor: theme.line },
+                            checked && { backgroundColor: kdsColour(theme.tint, 'backgroundColor', kdsIsDark, OperationalColors), borderColor: kdsColour(theme.line, 'borderColor', kdsIsDark, OperationalColors) },
                           ]}
                           onPress={() => onToggleLine(row)}
                           disabled={busy}
@@ -1244,8 +1275,8 @@ function SeverityCardSheet({
                           accessibilityLabel={`Select ${row.itemName} for order ${row.orderNo}`}
                         >
                           <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={iconSize(22)} color={checked ? theme.accent : OperationalColors.muted} />
-                          <View style={[styles.detailsQty, checked && { backgroundColor: theme.tint }]}>
-                            <Text style={[styles.detailsQtyText, checked && { color: theme.accent }]}>{row.quantity}×</Text>
+                          <View style={[styles.detailsQty, checked && { backgroundColor: kdsColour(theme.tint, 'backgroundColor', kdsIsDark, OperationalColors) }]}>
+                            <Text style={[styles.detailsQtyText, checked && { color: kdsColour(theme.accent, 'color', kdsIsDark, OperationalColors) }]}>{row.quantity}×</Text>
                           </View>
                           <View style={styles.detailsItemCopy}>
                             <Text style={styles.detailsItemName}>ORDER {row.orderNo}  ·  TABLE {row.tableNo || '—'}</Text>
@@ -1272,9 +1303,9 @@ function SeverityCardSheet({
                 styles.modalActionButton,
                 styles.nextButton,
                 {
-                  backgroundColor: canMove ? theme.strong : theme.tint,
+                  backgroundColor: kdsColour(canMove ? theme.strong : theme.tint, 'backgroundColor', kdsIsDark, OperationalColors),
                   borderWidth: canMove ? 0 : 1,
-                  borderColor: theme.line,
+                  borderColor: kdsColour(theme.line, 'borderColor', kdsIsDark, OperationalColors),
                 },
               ]}
               onPress={() => onMove(selectedLines)}
@@ -1291,7 +1322,7 @@ function SeverityCardSheet({
                   color={canMove ? COLORS.white : theme.idleText}
                 />
               )}
-              <Text style={[styles.nextButtonText, !canMove && { color: theme.idleText }]}>
+              <Text style={[styles.nextButtonText, !canMove && { color: kdsColour(theme.idleText, 'color', kdsIsDark, OperationalColors) }]}>
                 {selectedLines.length > 0
                   ? `Move ${selectedLines.length} to ${goingToProgress ? 'In Progress' : 'Done'}`
                   : `Move to ${goingToProgress ? 'In Progress' : 'Done'}`}
@@ -1311,6 +1342,9 @@ type KdsDisplayScreenProps = { stationType: KdsQueueType };
  * Bar, so neither display can switch to or fetch the other station's queue.
  */
 export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // One shared layout decision (services/kdsLayout.ts) covers four tiers:
@@ -1321,8 +1355,8 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
   const layout = useKdsLayout();
   const uiScale = layout.scale;
   const kdsUi = useMemo(
-    () => ({ styles: createResponsiveKdsStyles(uiScale), scale: uiScale, layout }),
-    [uiScale, layout],
+    () => ({ styles: createResponsiveKdsStyles(uiScale, OperationalColors, kdsIsDark), scale: uiScale, layout }),
+    [uiScale, layout, OperationalColors, kdsIsDark],
   );
   const styles = kdsUi.styles;
   const iconSize = (size: number) => Math.round(size * uiScale);
@@ -1493,7 +1527,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
       if (requestId !== loadRequestRef.current) return;
       console.log('[KDS] load failed', error);
       if (mode !== 'background') {
-        Alert.alert(`${stationName} queue unavailable`, error instanceof Error ? error.message : 'Please check the connection and try again.');
+        AppAlert.alert(`${stationName} queue unavailable`, error instanceof Error ? error.message : 'Please check the connection and try again.');
       }
     } finally {
       if (requestId === loadRequestRef.current) {
@@ -1596,7 +1630,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
     } catch (error) {
       console.log('[KDS] status update failed', error);
       setItems(before);
-      Alert.alert('Status not saved', error instanceof Error ? error.message : 'Please try again.');
+      AppAlert.alert('Status not saved', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setUpdatingItemId(null);
     }
@@ -1785,7 +1819,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
   const openSeverityCard = (status: 'S' | 'P', level: AlertLevel) => {
     const groups = (status === 'S' ? severityBuckets : severityBucketsProgress)[level];
     if (!groups.length) {
-      Alert.alert(`No ${level.toUpperCase()} items`, `This ${status === 'S' ? 'To Do' : 'In Progress'} column has no ${level} items right now.`);
+      AppAlert.alert(`No ${level.toUpperCase()} items`, `This ${status === 'S' ? 'To Do' : 'In Progress'} column has no ${level} items right now.`);
       return;
     }
     setSeveritySheet({ status, level });
@@ -1845,7 +1879,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
       console.log('[KDS] Severity card move to done failed', error);
       setItems(before);
       await loadOrders('background');
-      Alert.alert('Items not moved', error instanceof Error ? error.message : 'Please try again.');
+      AppAlert.alert('Items not moved', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setUpdatingItemId(null);
       setIsBulkTodoMoving(false);
@@ -1913,7 +1947,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
       console.log('[KDS] To-Do line send failed', error);
       setItems(before);
       await loadOrders('background');
-      Alert.alert('Items not moved', error instanceof Error ? error.message : 'Please try again.');
+      AppAlert.alert('Items not moved', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setUpdatingItemId(null);
       setIsBulkTodoMoving(false);
@@ -1950,7 +1984,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
     if (isBulkTodoMoving || updatingItemId || updatingOrderId) return;
     const selected = bulkTodoItems.filter((item) => bulkSelectedTodoIds.includes(item.id));
     if (selected.length === 0) {
-      Alert.alert('Select orders', 'Select at least one To-Do order to move into In Progress.');
+      AppAlert.alert('Select orders', 'Select at least one To-Do order to move into In Progress.');
       return;
     }
 
@@ -1984,7 +2018,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
     } catch (error) {
       console.log('[KDS] bulk To-Do item move failed', error);
       setItems(before);
-      Alert.alert('Items not moved', error instanceof Error ? error.message : 'Please try again.');
+      AppAlert.alert('Items not moved', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setUpdatingItemId(null);
       setIsBulkTodoMoving(false);
@@ -2042,7 +2076,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
       .map((item) => ({ item, target: statusFor(item.status) }))
       .filter((value): value is { item: KdsItem; target: KdsStatus } => Boolean(value.target));
     if (targets.length === 0) {
-      Alert.alert(
+      AppAlert.alert(
         direction === 'next' ? 'Already at final stage' : 'Already at first stage',
         direction === 'next'
           ? 'Done / Ready items cannot move to another next stage.'
@@ -2092,7 +2126,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
       // refresh restores the authoritative state instead of showing stale UI.
       setItems(before);
       await loadOrders('background');
-      Alert.alert('Selected items not fully saved', error instanceof Error ? error.message : 'Please refresh and try again.');
+      AppAlert.alert('Selected items not fully saved', error instanceof Error ? error.message : 'Please refresh and try again.');
     } finally {
       setUpdatingOrderId(null);
       setIsSelectionUpdating(false);
@@ -2102,7 +2136,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
   return (
     <KdsUiContext.Provider value={kdsUi}>
       <SafeAreaView style={styles.screen}>
-        <StatusBar barStyle="light-content" backgroundColor={COLORS.navy} />
+        <StatusBar barStyle={kdsIsDark ? 'light-content' : 'dark-content'} backgroundColor={OperationalColors.canvas} />
       <View
         style={[
           styles.header,
@@ -2121,7 +2155,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
           ) : null}
           <Text style={styles.headerTitle}>{stationName} Display</Text>
           <View style={styles.headerDateRow}>
-            <Ionicons name="calendar-outline" size={iconSize(12)} color={OperationalColors.accentSoft} />
+            <Ionicons name="calendar-outline" size={iconSize(12)} color={OperationalColors.muted} />
             <Text style={styles.headerDateText}>
               {businessDate ? `BUSINESS DATE ${formatBusinessDate(businessDate)}` : 'BUSINESS DATE —'}
             </Text>
@@ -2136,7 +2170,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
           accessibilityRole="button"
           accessibilityLabel={`Open the ${stationName.toLowerCase()} performance dashboard`}
         >
-          <Ionicons name="stats-chart-outline" size={iconSize(20)} color={COLORS.white} />
+          <Ionicons name="stats-chart-outline" size={iconSize(20)} color={OperationalColors.primary} />
         </TouchableOpacity>
         {/* Screen-scoped mute. Tapping it silences new-order bells for as long
             as this board is on screen; leaving the screen turns the sound back
@@ -2160,7 +2194,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
           <Ionicons
             name={isSoundMutedHere ? 'volume-mute' : 'volume-high'}
             size={iconSize(20)}
-            color={isSoundMutedHere ? OperationalColors.primary : COLORS.white}
+            color={isSoundMutedHere ? OperationalColors.primary : OperationalColors.primary}
           />
         </TouchableOpacity>
         <TouchableOpacity
@@ -2170,7 +2204,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
           accessibilityRole="button"
           accessibilityLabel={`Refresh the latest ${stationName.toLowerCase()} orders from the database`}
         >
-          {isRefreshing ? <ActivityIndicator size="small" color={COLORS.white} /> : <Ionicons name="refresh" size={iconSize(20)} color={COLORS.white} />}
+          {isRefreshing ? <ActivityIndicator size="small" color={OperationalColors.primary} /> : <Ionicons name="refresh" size={iconSize(20)} color={OperationalColors.primary} />}
         </TouchableOpacity>
         {isKitchenDisplay ? (
           <TouchableOpacity
@@ -2179,7 +2213,7 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
             accessibilityRole="button"
             accessibilityLabel="Open unavailable items"
           >
-            <Ionicons name="close-circle-outline" size={iconSize(18)} color={COLORS.white} />
+            <Ionicons name="close-circle-outline" size={iconSize(18)} color={OperationalColors.primary} />
             <Text style={styles.unavailableButtonText}>Unavailable</Text>
           </TouchableOpacity>
         ) : null}
@@ -2354,16 +2388,16 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
                   { borderBottomColor: `${column.color}45`, minHeight: layout.columnHeaderMinHeight },
                 ]}
               >
-                <View style={[styles.columnIcon, { backgroundColor: `${column.color}20` }]}><Ionicons name={column.icon} size={iconSize(16)} color={column.color} /></View>
+                <View style={[styles.columnIcon, { backgroundColor: kdsColour(`${column.color}20`, 'backgroundColor', kdsIsDark, OperationalColors) }]}><Ionicons name={column.icon} size={iconSize(16)} color={column.color} /></View>
                 <View style={styles.columnTitleBlock}>
-                  <Text style={[styles.columnTitle, { color: column.color }]}>{column.title}</Text>
+                  <Text style={[styles.columnTitle, { color: kdsColour(column.color, 'color', kdsIsDark, OperationalColors) }]}>{column.title}</Text>
                   {/* The DONE column states the window it is showing, so nobody
                       has to guess how far back the finished list goes. */}
                   {column.id === 'D' ? (
                     <Text style={styles.columnSubtitle}>LAST {doneWindow.short}</Text>
                   ) : null}
                 </View>
-                <View style={[styles.columnCount, { backgroundColor: column.color }]}><Text style={styles.columnCountText}>{itemCount}</Text></View>
+                <View style={[styles.columnCount, { backgroundColor: kdsColour(column.color, 'backgroundColor', kdsIsDark, OperationalColors) }]}><Text style={styles.columnCountText}>{itemCount}</Text></View>
               </View>
               {isLoading && items.length === 0 ? (
                 <View style={styles.loadingColumn}><ActivityIndicator color={column.color} /><Text style={styles.emptyColumnText}>Loading…</Text></View>
@@ -2633,8 +2667,8 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
                         </View>
                       ) : <Text style={styles.detailsNoRemark}>No remark</Text>}
                     </View>
-                    <View style={[styles.detailsStatus, { backgroundColor: `${column?.color ?? COLORS.todo}20` }]}>
-                      <Text style={[styles.detailsStatusText, { color: column?.color ?? COLORS.todo }]}>{column?.title ?? 'TO DO'}</Text>
+                    <View style={[styles.detailsStatus, { backgroundColor: kdsColour(`${column?.color ?? COLORS.todo}20`, 'backgroundColor', kdsIsDark, OperationalColors) }]}>
+                      <Text style={[styles.detailsStatusText, { color: kdsColour(column?.color ?? COLORS.todo, 'color', kdsIsDark, OperationalColors) }]}>{column?.title ?? 'TO DO'}</Text>
                     </View>
                   </TouchableOpacity>
                 );
@@ -2673,22 +2707,25 @@ export function KdsDisplayScreen({ stationType }: KdsDisplayScreenProps) {
 
 /** Kitchen Display System: permanently bound to Kitchen/KOT data. */
 export default function KDSHomeScreen() {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+
   return <KdsDisplayScreen stationType="K" />;
 }
 
-const baseStyles = StyleSheet.create({
+const create_baseStyles = (COLORS: typeof LIGHT_KDS_COLORS, OperationalColors: AuthColors, dark: boolean) => StyleSheet.create(kdsStyles({
   screen: { flex: 1, backgroundColor: COLORS.background },
-  header: { minHeight: 112, paddingHorizontal: 14, paddingBottom: 17, flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.navy },
+  header: { minHeight: 112, paddingHorizontal: 14, paddingBottom: 17, flexDirection: 'row', alignItems: 'center', backgroundColor: OperationalColors.canvas },
   headerCopy: { flex: 1, minWidth: 0, paddingRight: 7 },
-  headerEyebrow: { color: OperationalColors.border, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
-  headerTitle: { color: COLORS.white, fontSize: 22, fontWeight: '900', marginTop: 3 },
-  headerSub: { color: 'rgba(248,247,245,0.68)', fontSize: 10, lineHeight: 15, marginTop: 3 },
+  headerEyebrow: { color: OperationalColors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
+  headerTitle: { color: OperationalColors.text, fontSize: 22, fontWeight: '900', marginTop: 3 },
+  headerSub: { color: OperationalColors.muted, fontSize: 10, lineHeight: 15, marginTop: 3 },
   headerDateRow: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  headerDateText: { color: OperationalColors.accentSoft, fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
-  dashboardButton: { width: 40, height: 40, marginRight: 7, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: 'rgba(248,247,245,0.13)', borderWidth: 1, borderColor: 'rgba(248,247,245,0.16)' },
-  refreshButton: { width: 40, height: 40, marginRight: 7, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: 'rgba(248,247,245,0.13)', borderWidth: 1, borderColor: 'rgba(248,247,245,0.16)' },
+  headerDateText: { color: OperationalColors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
+  dashboardButton: { width: 40, height: 40, marginRight: 7, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: OperationalColors.surfaceAlt, borderWidth: 1, borderColor: OperationalColors.border },
+  refreshButton: { width: 40, height: 40, marginRight: 7, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: OperationalColors.surfaceAlt, borderWidth: 1, borderColor: OperationalColors.border },
   // Mute toggle sits beside refresh and is the same target size on every device.
-  soundButton: { width: 40, height: 40, marginRight: 7, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: 'rgba(248,247,245,0.13)', borderWidth: 1, borderColor: 'rgba(248,247,245,0.16)' },
+  soundButton: { width: 40, height: 40, marginRight: 7, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: OperationalColors.surfaceAlt, borderWidth: 1, borderColor: OperationalColors.border },
   // Compact phones keep the fourth header action without squeezing the title.
   soundButtonCompact: { width: 34, height: 34, borderRadius: 11, marginRight: 6 },
   soundButtonMuted: { backgroundColor: OperationalColors.accentSoft, borderColor: OperationalColors.accent },
@@ -2710,8 +2747,8 @@ const baseStyles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.35)',
   },
   mutedBannerActionText: { color: COLORS.white, fontSize: 9, fontWeight: '900', letterSpacing: 0.6 },
-  unavailableButton: { minHeight: 40, paddingHorizontal: 9, gap: 4, borderRadius: 13, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(248,247,245,0.13)', borderWidth: 1, borderColor: 'rgba(248,247,245,0.16)' },
-  unavailableButtonText: { color: COLORS.white, fontSize: 9, fontWeight: '900' },
+  unavailableButton: { minHeight: 40, paddingHorizontal: 9, gap: 4, borderRadius: 13, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: OperationalColors.surfaceAlt, borderWidth: 1, borderColor: OperationalColors.border },
+  unavailableButtonText: { color: OperationalColors.text, fontSize: 9, fontWeight: '900' },
   queueFilter: { paddingHorizontal: 11, paddingVertical: 8, gap: 8, zIndex: 20, elevation: 20, backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   searchRow: { width: '100%', position: 'relative', zIndex: 30 },
   searchControls: { flexDirection: 'row', alignItems: 'center', gap: 7 },
@@ -2919,7 +2956,7 @@ const baseStyles = StyleSheet.create({
   modalActionDisabled: { opacity: 0.45 },
   revertButtonText: { color: COLORS.navy, fontSize: 10, fontWeight: '900', textAlign: 'center' },
   nextButtonText: { color: COLORS.white, fontSize: 10, fontWeight: '900', textAlign: 'center' },
-});
+}, dark, OperationalColors));
 
 const responsiveMetricKeys = new Set([
   'fontSize', 'lineHeight', 'letterSpacing',
@@ -2929,15 +2966,18 @@ const responsiveMetricKeys = new Set([
   'top', 'bottom', 'left', 'right', 'borderRadius', 'shadowRadius',
 ]);
 
-const responsiveStyleCache = new Map<number, any>();
+const responsiveStyleCache = new Map<string, any>();
 
 /** Builds scaled KDS/BDS styles without changing board behaviour or data flow. */
-function createResponsiveKdsStyles(scale: number) {
+function createResponsiveKdsStyles(scale: number, appearance: AuthColors, dark: boolean) {
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, appearance, dark);
+  const baseStyles = create_baseStyles(COLORS, appearance, dark);
   const cacheKey = Number(scale.toFixed(2));
-  const cached = responsiveStyleCache.get(cacheKey);
+  const themeKey = `${cacheKey}:${dark ? 'dark' : 'light'}`;
+  const cached = responsiveStyleCache.get(themeKey);
   if (cached) return cached;
   if (cacheKey === 1) {
-    responsiveStyleCache.set(cacheKey, baseStyles);
+    responsiveStyleCache.set(themeKey, baseStyles);
     return baseStyles;
   }
 
@@ -2957,3 +2997,5 @@ function createResponsiveKdsStyles(scale: number) {
   responsiveStyleCache.set(cacheKey, responsive);
   return responsive;
 }
+
+const baseStyles = create_baseStyles(LIGHT_KDS_COLORS, OperationalColors, false);

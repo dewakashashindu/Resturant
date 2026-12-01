@@ -1,23 +1,19 @@
+import { ReadableText as Text } from '../../components/ReadableText';
+import { AuthTextInput as TextInput } from '../../components/AuthKeyboardForm';
+import { useAuthFormShake } from '../../hooks/useAuthFormShake';
 import AuthFormLayout from '../../components/AuthFormLayout';
-import { OperationalColors } from '../../constants/operationalTheme';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
 import PasswordUpdatedModal from '@/components/PasswordUpdatedModal';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import {
-    Image,
-
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    useWindowDimensions,
-    View,
-} from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Image, StatusBar, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { apiClient } from '../../services/api';
 
 export default function ResetPasswordScreen() {
+  const { colors: OperationalColors, isDark, errorColor } = useAuthTheme();
+  const { offset: formShake, shake: shakeAuthForm } = useAuthFormShake();
+  const styles = useMemo(() => createStyles(OperationalColors, errorColor), [OperationalColors, errorColor]);
   const [password,        setPassword]        = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword,    setShowPassword]    = useState(false);
@@ -39,15 +35,15 @@ export default function ResetPasswordScreen() {
   const logoW = Math.min(340, width * 0.78);
   const logoH = isTablet ? 122 : isSmall ? 82 : 98;
   const logoMT = isSmall ? 16 : 24;
-  const titleFs = isTablet ? 32 : 27;
+  const titleFs = width < 360 ? 29 : 32;
   const subtitleFs = 13;
   const headerMT = 22;
   const inputH = 54;
-  const inputFs = 14;
+  const inputFs = 13;
   const inputMT = 22;
   const inputRadius = 14;
   const btnH = 54;
-  const btnFs = 16;
+  const btnFs = 13;
   const btnMT = 26;
   const btnRadius = 13;
   const signupFs = 12;
@@ -116,13 +112,14 @@ export default function ResetPasswordScreen() {
 
   // ─── Reset handler ────────────────────────────────────────────────────────
   const handleReset = async () => {
-    if (!validateAll()) return;
+    if (!validateAll()) { shakeAuthForm(); return; }
 
     try {
       const response = await apiClient.resetPassword(username, password);
 
       if (!response.ok) {
         setPasswordError(response.data?.message || 'Failed to reset password. Please try again.');
+        shakeAuthForm();
         return;
       }
 
@@ -130,24 +127,15 @@ export default function ResetPasswordScreen() {
     } catch (e) {
       const err: any = e as any;
       setPasswordError('Something went wrong. Please try again.');
+      shakeAuthForm();
     }
   };
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
-    <AuthFormLayout padding={hPad}>
-      <StatusBar barStyle="dark-content" backgroundColor={OperationalColors.canvas} />
+    <AuthFormLayout shakeOffset={formShake} padding={hPad} onBack={() => router.back()}>
 
-
-      <View style={[styles.logoContainer, { marginTop: logoMT }]}>
-        <Image
-          source={require('../../assets/images/millamirissa.png')}
-          style={{ width: logoW, height: logoH }}
-          resizeMode="contain"
-        />
-      </View>
-
-      <View style={{ marginTop: headerMT }}>
+      <View>
         <Text style={[styles.title, { fontSize: titleFs }]}>Reset Password</Text>
         <Text style={[styles.subtitle, { fontSize: subtitleFs }]}>
           Set a new password for your account.
@@ -163,13 +151,15 @@ export default function ResetPasswordScreen() {
             {
               height:       inputH,
               borderRadius: inputRadius,
-              borderColor:  passwordError ? '#D32F2F' : OperationalColors.border,
+              borderColor:  passwordError ? errorColor : OperationalColors.border,
             },
           ]}
         >
+          <Ionicons name="lock-closed-outline" size={18} color={OperationalColors.muted} />
           <TextInput
             placeholder="Enter your password"
-            placeholderTextColor="rgba(0,0,0,0.4)"
+            placeholderTextColor={OperationalColors.muted}
+          keyboardAppearance={isDark ? "dark" : "light"}
             secureTextEntry={!showPassword}
             style={[styles.inputInner, { fontSize: inputFs }]}
             value={password}
@@ -179,17 +169,17 @@ export default function ResetPasswordScreen() {
               if (confirmPassword) validateConfirm(confirmPassword, text);
             }}
           />
-          <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowPassword(v => !v)}>
+          <TouchableOpacity style={styles.eyeBtn} accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(v => !v)}>
             <Ionicons
               name={showPassword ? 'eye' : 'eye-off'}
               size={eyeSize}
-              color="rgba(0,0,0,0.5)"
+              color={OperationalColors.muted}
             />
           </TouchableOpacity>
         </View>
         {passwordError ? (
           <View style={styles.errorRow}>
-            <Ionicons name="alert-circle" size={14} color="#D32F2F" style={{ marginTop: 1 }} />
+            <Ionicons name="alert-circle" size={14} color={errorColor} style={{ marginTop: 1 }} />
             <Text style={styles.errorText}>{passwordError}</Text>
           </View>
         ) : null}
@@ -204,13 +194,15 @@ export default function ResetPasswordScreen() {
             {
               height:       inputH,
               borderRadius: inputRadius,
-              borderColor:  confirmError ? '#D32F2F' : OperationalColors.border,
+              borderColor:  confirmError ? errorColor : OperationalColors.border,
             },
           ]}
         >
+          <Ionicons name="lock-closed-outline" size={18} color={OperationalColors.muted} />
           <TextInput
             placeholder="Re-enter your password"
-            placeholderTextColor="rgba(0,0,0,0.4)"
+            placeholderTextColor={OperationalColors.muted}
+          keyboardAppearance={isDark ? "dark" : "light"}
             secureTextEntry={!showConfirm}
             style={[styles.inputInner, { fontSize: inputFs }]}
             value={confirmPassword}
@@ -219,17 +211,17 @@ export default function ResetPasswordScreen() {
               validateConfirm(text, password);
             }}
           />
-          <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowConfirm(v => !v)}>
+          <TouchableOpacity style={styles.eyeBtn} accessibilityRole="button" accessibilityLabel={showConfirm ? "Hide password" : "Show password"} onPress={() => setShowConfirm(v => !v)}>
             <Ionicons
               name={showConfirm ? 'eye' : 'eye-off'}
               size={eyeSize}
-              color="rgba(0,0,0,0.5)"
+              color={OperationalColors.muted}
             />
           </TouchableOpacity>
         </View>
         {confirmError ? (
           <View style={styles.errorRow}>
-            <Ionicons name="alert-circle" size={14} color="#D32F2F" style={{ marginTop: 1 }} />
+            <Ionicons name="alert-circle" size={14} color={errorColor} style={{ marginTop: 1 }} />
             <Text style={styles.errorText}>{confirmError}</Text>
           </View>
         ) : null}
@@ -263,21 +255,22 @@ export default function ResetPasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  fieldLabel: { color: OperationalColors.primary, fontSize: 12, fontWeight: '600', marginBottom: 8 },
+const createStyles = (OperationalColors: AuthColors, errorColor: string) => StyleSheet.create({
+  fieldLabel: { color: OperationalColors.text, fontSize: 11, fontWeight: '600', marginBottom: 8 },
   container:     { flex: 1, backgroundColor: OperationalColors.canvas },
   topCircle:     { position: 'absolute', borderRadius: 110, backgroundColor: 'rgba(168,139,98,0.35)', left: -70 },
   bottomCircle:  { position: 'absolute', borderRadius: 110, backgroundColor: 'rgba(168,139,98,0.35)', bottom: -60, right: -70 },
   logoContainer: { alignItems: 'center' },
-  title:         { fontWeight: '600', color: OperationalColors.text, marginBottom: 8 },
-  subtitle:      { color: OperationalColors.muted },
+  title:         { fontWeight: '700', letterSpacing: -1, color: OperationalColors.text, marginBottom: 8 },
+  subtitle:      { color: OperationalColors.muted, lineHeight: 21 },
 
   inputWrapper: {
     width:             '100%',
     borderWidth: 1,
     flexDirection:     'row',
     alignItems:        'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 13,
+    gap: 10,
     backgroundColor:   OperationalColors.surface,
   },
 
@@ -289,6 +282,7 @@ const styles = StyleSheet.create({
 
   eyeBtn: {
     paddingLeft:    8,
+    minWidth: 44, minHeight: 44,
     justifyContent: 'center',
     alignItems:     'center',
   },
@@ -302,7 +296,7 @@ const styles = StyleSheet.create({
   },
 
   errorText: {
-    color:    '#D32F2F',
+    color:    errorColor,
     fontSize: 13,
     flex:     1,
     flexWrap: 'wrap',
@@ -310,7 +304,7 @@ const styles = StyleSheet.create({
 
   button:         { width: '100%', backgroundColor: OperationalColors.primary, justifyContent: 'center', alignItems: 'center' },
   buttonText:     { color: OperationalColors.onPrimary, fontWeight: '700' },
-  signupContainer:{ flexDirection: 'row', justifyContent: 'center' },
+  signupContainer:{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   signupText:     { color: OperationalColors.text },
   signupLink:     { color: OperationalColors.primary, fontWeight: '600' },
 });

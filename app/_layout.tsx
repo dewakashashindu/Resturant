@@ -1,3 +1,4 @@
+import AppAlertHost from '../components/AppAlertHost';
 import OpenItemEditor from '../components/OpenItemEditor';
 import SetMenuEditor from '../components/SetMenuEditor';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
@@ -254,6 +255,7 @@ function AuthGate() {
       <OrientationGate />
       <NotificationPolling />
       <NotificationToastBubble />
+      <AppAlertHost />
     </View>
   );
 }

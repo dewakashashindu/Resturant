@@ -82,6 +82,7 @@ async function main() {
     fs.copyFileSync(path.join(backendDir, 'comboOrders.js'), path.join(stage, 'comboOrders.js'));
     fs.copyFileSync(path.join(backendDir, 'openItems.js'), path.join(stage, 'openItems.js'));
     fs.copyFileSync(path.join(backendDir, 'publicErrors.js'), path.join(stage, 'publicErrors.js'));
+    fs.copyFileSync(path.join(backendDir, 'printBills.js'), path.join(stage, 'printBills.js'));
     fs.mkdirSync(path.join(stage, 'routes'));
     fs.copyFileSync(path.join(backendDir, 'routes', 'aiReport.js'), path.join(stage, 'routes', 'aiReport.js'));
     for (const file of ['package.json', 'package-lock.json', 'prepare-packaging.cjs']) {

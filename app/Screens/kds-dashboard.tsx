@@ -1,3 +1,5 @@
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
+import { kdsColour, kdsStyles, kdsPalette } from '../../constants/kdsAppearance';
 import { OperationalColors } from '../../constants/operationalTheme';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -67,7 +69,7 @@ type KdsDashboardPayload = {
   message?: string;
 };
 
-const COLORS = {
+const LIGHT_KDS_COLORS = {
   navy: OperationalColors.primary,
   canvas: OperationalColors.canvas,
   surface: OperationalColors.surface,
@@ -98,6 +100,7 @@ const COLORS = {
   red: '#D85A52',
   redSoft: '#FFF2F1',
 };
+const COLORS = LIGHT_KDS_COLORS;
 
 const AUTO_REFRESH_SECONDS = 30;
 const AUTO_REFRESH_MS = AUTO_REFRESH_SECONDS * 1000;
@@ -192,6 +195,10 @@ function SectionCard({ title, hint, accessory, children }: {
   accessory?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+  const styles = create_styles(COLORS, OperationalColors, kdsIsDark);
+
   const f = useTextScale();
   return (
     <View style={styles.sectionCard}>
@@ -215,15 +222,19 @@ function StatCard({ value, label, caption, icon, color, soft }: {
   color: string;
   soft: string;
 }) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+  const styles = create_styles(COLORS, OperationalColors, kdsIsDark);
+
   const f = useTextScale();
   const { width } = useWindowDimensions();
   const isTablet = width >= 600;
   return (
-    <View style={[styles.statCard, { backgroundColor: soft, paddingVertical: 11 * f }]} accessibilityLabel={`${label}: ${value}`}>
+    <View style={[styles.statCard, { backgroundColor: kdsColour(soft, 'backgroundColor', kdsIsDark, OperationalColors), paddingVertical: 11 * f }]} accessibilityLabel={`${label}: ${value}`}>
       <View
         style={[
           styles.statIconChip,
-          { backgroundColor: color, width: 27 * f, height: 27 * f, borderRadius: 9 * f },
+          { backgroundColor: kdsColour(color, 'backgroundColor', kdsIsDark, OperationalColors), width: 27 * f, height: 27 * f, borderRadius: 9 * f },
         ]}
       >
         <Ionicons name={icon} size={isTablet ? 17 * f : 14} color={COLORS.white} />
@@ -246,6 +257,10 @@ function SeverityCard({ label, phase, tone, bucket, totalOrders }: {
   bucket: KdsAlertBucket;
   totalOrders: number;
 }) {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+  const styles = create_styles(COLORS, OperationalColors, kdsIsDark);
+
   const f = useTextScale();
   const { width, height } = useWindowDimensions();
   // Tablet: all four cards on one row. Phone (any orientation): 2 × 2.
@@ -259,8 +274,8 @@ function SeverityCard({ label, phase, tone, bucket, totalOrders }: {
       style={[
         styles.severityCard,
         {
-          backgroundColor: soft,
-          borderColor: empty ? COLORS.border : border,
+          backgroundColor: kdsColour(soft, 'backgroundColor', kdsIsDark, OperationalColors),
+          borderColor: kdsColour(empty ? COLORS.border : border, 'borderColor', kdsIsDark, OperationalColors),
           flexBasis: isWide ? 0 : '47%',
           paddingVertical: 10 * f,
           paddingHorizontal: 10 * f,
@@ -271,7 +286,7 @@ function SeverityCard({ label, phase, tone, bucket, totalOrders }: {
     >
       <View style={styles.severityTopRow}>
         <Text style={[styles.severityLabel, { color, fontSize: 8 * f }]} numberOfLines={1}>{label}</Text>
-        <View style={[styles.severityDot, { backgroundColor: color, width: 7 * f, height: 7 * f }]} />
+        <View style={[styles.severityDot, { backgroundColor: kdsColour(color, 'backgroundColor', kdsIsDark, OperationalColors), width: 7 * f, height: 7 * f }]} />
       </View>
       <Text style={[styles.severityValue, { color, fontSize: 26 * f, lineHeight: 30 * f }]} allowFontScaling={false}>
         {empty ? '—' : `${bucket.percent}%`}
@@ -291,6 +306,10 @@ function SeverityCard({ label, phase, tone, bucket, totalOrders }: {
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function KdsDashboardScreen() {
+  const { colors: OperationalColors, isDark: kdsIsDark } = useAuthTheme();
+  const COLORS = kdsPalette(LIGHT_KDS_COLORS, OperationalColors, kdsIsDark);
+  const styles = create_styles(COLORS, OperationalColors, kdsIsDark);
+
   const router = useRouter();
   const params = useLocalSearchParams<{ type?: string }>();
   const stationType = String(params.type ?? 'K').trim().toUpperCase().startsWith('B') ? 'B' : 'K';
@@ -661,7 +680,7 @@ export default function KdsDashboardScreen() {
           {/* How the alerts ended: finished that day, or still unfinished. */}
           <View style={styles.severityOutcomeRow}>
             <View style={styles.severityOutcomeItem}>
-              <Text style={[styles.severityOutcomeTitle, { color: COLORS.amberText, fontSize: 7.5 * f }]}>
+              <Text style={[styles.severityOutcomeTitle, { color: kdsColour(COLORS.amberText, 'color', kdsIsDark, OperationalColors), fontSize: 7.5 * f }]}>
                 TO DO ALERTS
               </Text>
               <Text style={[styles.severityOutcomeValue, { fontSize: 9.5 * f }]} numberOfLines={1}>
@@ -670,7 +689,7 @@ export default function KdsDashboardScreen() {
             </View>
             <View style={styles.severityOutcomeDivider} />
             <View style={styles.severityOutcomeItem}>
-              <Text style={[styles.severityOutcomeTitle, { color: COLORS.red, fontSize: 7.5 * f }]}>
+              <Text style={[styles.severityOutcomeTitle, { color: kdsColour(COLORS.red, 'color', kdsIsDark, OperationalColors), fontSize: 7.5 * f }]}>
                 IN PROGRESS ALERTS
               </Text>
               <Text style={[styles.severityOutcomeValue, { fontSize: 9.5 * f }]} numberOfLines={1}>
@@ -744,7 +763,7 @@ export default function KdsDashboardScreen() {
                   const pct = modeTotal > 0 ? Math.round((value / modeTotal) * 100) : 0;
                   return (
                     <View key={entry.key} style={styles.pieLegendItem}>
-                      <View style={[styles.pieLegendSquare, { backgroundColor: entry.color }]} />
+                      <View style={[styles.pieLegendSquare, { backgroundColor: kdsColour(entry.color, 'backgroundColor', kdsIsDark, OperationalColors) }]} />
                       <Text style={[styles.pieLegendLabel, { fontSize: 10 * f }]}>{entry.label}</Text>
                       <Text style={[styles.pieLegendValue, { fontSize: 10 * f }]}>{formatCount(value)} · {pct}%</Text>
                     </View>
@@ -801,7 +820,7 @@ export default function KdsDashboardScreen() {
                     <View style={styles.topItemCopy}>
                       <Text style={[styles.topItemName, { fontSize: 10.5 * f }]} numberOfLines={1}>{item.itemName || item.itemCode}</Text>
                       <View style={styles.topItemBarTrack}>
-                        <View style={[styles.topItemBarFill, { width: `${Math.round(ratio * 100)}%`, backgroundColor: index === 0 ? COLORS.accent : COLORS.navy }]} />
+                        <View style={[styles.topItemBarFill, { width: `${Math.round(ratio * 100)}%`, backgroundColor: kdsColour(index === 0 ? COLORS.accent : COLORS.navy, 'backgroundColor', kdsIsDark, OperationalColors) }]} />
                       </View>
                     </View>
                     <View style={styles.topItemQty}>
@@ -876,7 +895,7 @@ export default function KdsDashboardScreen() {
   return (
     <TextScaleContext.Provider value={uiScale}>
     <SafeAreaView style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.navy} />
+      <StatusBar barStyle={kdsIsDark ? 'light-content' : 'dark-content'} backgroundColor={OperationalColors.canvas} />
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 10) }]}>
         <TouchableOpacity
           style={styles.backButton}
@@ -884,7 +903,7 @@ export default function KdsDashboardScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back to the station display"
         >
-          <Ionicons name="arrow-back" size={isTablet ? 24 : 22} color={COLORS.white} />
+          <Ionicons name="arrow-back" size={isTablet ? 24 : 22} color={OperationalColors.primary} />
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={[styles.headerEyebrow, { fontSize: 9 * f }]}>STATION PERFORMANCE</Text>
@@ -901,8 +920,8 @@ export default function KdsDashboardScreen() {
           accessibilityLabel={`Refresh the ${stationName.toLowerCase()} performance dashboard`}
         >
           {isRefreshing
-            ? <ActivityIndicator size="small" color={COLORS.white} />
-            : <Ionicons name="refresh" size={isTablet ? 24 : 20} color={COLORS.white} />}
+            ? <ActivityIndicator size="small" color={OperationalColors.primary} />
+            : <Ionicons name="refresh" size={isTablet ? 24 : 20} color={OperationalColors.primary} />}
         </TouchableOpacity>
       </View>
 
@@ -978,15 +997,15 @@ export default function KdsDashboardScreen() {
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
+const create_styles = (COLORS: typeof LIGHT_KDS_COLORS, OperationalColors: AuthColors, dark: boolean) => StyleSheet.create(kdsStyles({
   screen: { flex: 1, backgroundColor: COLORS.canvas },
-  header: { minHeight: 92, paddingHorizontal: 14, paddingBottom: 13, flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.navy },
-  backButton: { width: 42, height: 42, marginRight: 10, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: 'rgba(248,247,245,0.13)', borderWidth: 1, borderColor: 'rgba(248,247,245,0.16)' },
+  header: { minHeight: 92, paddingHorizontal: 14, paddingBottom: 13, flexDirection: 'row', alignItems: 'center', backgroundColor: OperationalColors.canvas },
+  backButton: { width: 42, height: 42, marginRight: 10, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: OperationalColors.surfaceAlt, borderWidth: 1, borderColor: OperationalColors.border },
   headerCopy: { flex: 1, minWidth: 0 },
-  headerEyebrow: { color: 'rgba(248,247,245,0.75)', fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
-  headerTitle: { color: COLORS.white, fontSize: 19, fontWeight: '900', marginTop: 2, letterSpacing: 0.3 },
-  headerSub: { color: 'rgba(248,247,245,0.65)', fontSize: 9, fontWeight: '700', marginTop: 3, letterSpacing: 0.3 },
-  refreshButton: { width: 42, height: 42, marginLeft: 8, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: 'rgba(248,247,245,0.13)', borderWidth: 1, borderColor: 'rgba(248,247,245,0.16)' },
+  headerEyebrow: { color: OperationalColors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
+  headerTitle: { color: OperationalColors.text, fontSize: 19, fontWeight: '900', marginTop: 2, letterSpacing: 0.3 },
+  headerSub: { color: OperationalColors.muted, fontSize: 9, fontWeight: '700', marginTop: 3, letterSpacing: 0.3 },
+  refreshButton: { width: 42, height: 42, marginLeft: 8, justifyContent: 'center', alignItems: 'center', borderRadius: 13, backgroundColor: OperationalColors.surfaceAlt, borderWidth: 1, borderColor: OperationalColors.border },
   body: { flex: 1 },
   bodyScroll: { flex: 1 },
   bodyContent: { flexGrow: 1, alignSelf: 'center', paddingHorizontal: 12, paddingTop: 12, gap: 11 },
@@ -1088,4 +1107,6 @@ const styles = StyleSheet.create({
   stateText: { color: COLORS.muted, fontSize: 11, fontWeight: '700', textAlign: 'center', lineHeight: 16 },
   retryButton: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: COLORS.navy, marginTop: 6 },
   retryButtonText: { color: COLORS.white, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
-});
+}, dark, OperationalColors));
+
+const styles = create_styles(LIGHT_KDS_COLORS, OperationalColors, false);
