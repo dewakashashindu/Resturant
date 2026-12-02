@@ -1,15 +1,15 @@
-import { ReadableText as Text } from '../../components/ReadableText';
-import { AppAlert } from '../../services/appAlert';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Easing, StatusBar, Platform, Modal, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Easing, Modal, Platform, ScrollView, StatusBar, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AuthColors, useAuthTheme } from '../../constants/authTheme';
 import { AuthKeyboardForm, AuthTextInput as TextInput } from '../../components/AuthKeyboardForm';
-import { PrinterPreferences, readPrinterPreferences, savePrinterPreferences, validatePrinterPreferences, DEFAULT_PRINTER_PREFERENCES } from '../../services/printerPreferences';
 import PrinterReceiptPreview from '../../components/PrinterReceiptPreview';
-import { androidPrinterAvailable, connectAndroidPrinter, disconnectAndroidPrinter, printAndroidSample, scanAndroidPrinters, PrinterDevice } from '../../services/androidPrinter';
+import { ReadableText as Text } from '../../components/ReadableText';
+import { AuthColors, useAuthTheme } from '../../constants/authTheme';
+import { androidPrinterAvailable, connectAndroidPrinter, disconnectAndroidPrinter, printAndroidSample, PrinterDevice, scanAndroidPrinters } from '../../services/androidPrinter';
+import { AppAlert } from '../../services/appAlert';
+import { DEFAULT_PRINTER_PREFERENCES, PrinterPreferences, readPrinterPreferences, savePrinterPreferences, validatePrinterPreferences } from '../../services/printerPreferences';
 
 export default function PrinterSettingsScreen() {
   const router = useRouter();
@@ -79,7 +79,7 @@ export default function PrinterSettingsScreen() {
         <Text style={s.title}>Printer settings.</Text><Text style={s.subtitle}>Set up your printer. Make every receipt clear.</Text>
       </View>
       <View style={[s.content, { paddingHorizontal: padding, paddingBottom: 24 }]}>
-        <View style={s.platformNotice}><Text style={s.hint}>{Platform.OS==='android'?(androidPrinterAvailable()?'Android Bluetooth Classic / TCP printing. Select an ESC/POS-compatible printer.':'A new Android APK/development build is required to enable printer connectivity.'):'iOS: local settings and preview are available. This Android Bluetooth Classic transport is not supported here.'}</Text></View>
+        {(Platform.OS!=='android' || !androidPrinterAvailable()) && <View style={s.platformNotice}><Text style={s.hint}>{Platform.OS==='android'?'A new Android APK/development build is required to enable printer connectivity.':'iOS: local settings and preview are available. This Android Bluetooth Classic transport is not supported here.'}</Text></View>}
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 22 : 0 }}>
         <View style={{ width: columnWidth }}>
         <View style={s.sectionHeader}><Text style={s.sectionTitle}>01 / CONNECTION</Text><Text style={s.badge}>{connected?'Transport open':'Not connected'}</Text></View>
@@ -111,7 +111,6 @@ export default function PrinterSettingsScreen() {
           <View style={s.settingRow}><View style={{flex:1}}><Text style={s.heading}>Receipt scale</Text><Text style={s.hint}>80–120%</Text></View><View style={s.row}><TouchableOpacity disabled={!!busy} accessibilityLabel="Reduce receipt scale" style={s.step} onPress={()=>update('receiptScale',String(Math.max(80,Number(p.receiptScale)-5)))}><Text style={s.outlineText}>−</Text></TouchableOpacity><Text style={s.heading}>{p.receiptScale}%</Text><TouchableOpacity disabled={!!busy} accessibilityLabel="Increase receipt scale" style={s.step} onPress={()=>update('receiptScale',String(Math.min(120,Number(p.receiptScale)+5)))}><Text style={s.outlineText}>＋</Text></TouchableOpacity></View></View>
           <View style={s.settingRow}><View style={{flex:1}}><Text style={s.heading}>Copies</Text><Text style={s.hint}>One receipt per print job</Text></View><Text style={s.badge}>1 copy · fixed</Text></View>
           <Text style={s.label}>Auto cut</Text>{choices('autoCut',[{value:'off',label:'Off'},{value:'on',label:'When supported'}])}<Text style={s.hint}>Only applies to printers with a supported cutter.</Text>
-          {field('Paper feed lines','feedLines','0–8',true)}
           <Text style={s.hint}>Text wraps within the selected width. Hardware fonts are discrete; physical output may differ from the screen preview.</Text>
         </View>
         </View>
