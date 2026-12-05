@@ -135,6 +135,8 @@ export interface ConfirmCartItemPayload {
 }
 
 export interface ConfirmCartPayload {
+  customTable?: boolean;
+  mode?: 'new' | 'add-more';
   orderType?: string; 
   TabelNo: string;
   UserID: number;
@@ -263,6 +265,7 @@ type ConfirmCartPayloadInput = ConfirmCartPayload | {
   FPax?: number;
   existingInvoiceNo?: string | null;
   invoiceNo?: string | null;
+  mode?: 'new' | 'add-more';
   forceNewInvoice?: boolean;
   items: Array<{
     menuItemCode?: string;
@@ -467,6 +470,8 @@ const normalizeConfirmCartPayload = (payload: ConfirmCartPayloadInput): any => {
   ).trim() || null;
 
   return {
+    customTable: (payload as any).customTable === true,
+    mode: (payload as any).mode ?? ((payload as any).forceNewInvoice === false || existingInvoiceNo ? 'add-more' : 'new'),
     comboRequestId: (payload as any).comboRequestId,
     items,
     tableNo: toString((payload as any).TabelNo ?? (payload as any).tableNo ?? '', '').trim(),

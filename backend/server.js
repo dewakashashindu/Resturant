@@ -3660,6 +3660,16 @@ const confirmCartHandler = async (req, res) => {
     }
 
     let invoiceNo = pickString(body.existingInvoiceNo ?? body.invoiceNo ?? body.InvoiceNo, 50);
+    if ((body.mode && !['new','add-more'].includes(body.mode)) ||
+        (!body.mode && body.forceNewInvoice === false && !invoiceNo) ||
+        (body.mode === 'new' && body.forceNewInvoice === false)) {
+      return res.status(409).json({ok:false,message:'Order action is unclear. Reopen the bill and try Add More again. No new number was allocated.'});
+    }
+    const isAddMore = body.mode === 'add-more';
+    let isCustomTable = body.customTable === true || body.customTable === '1' || body.customTable === 'true';
+    if(isCustomTable && (orderTypeVal !== 'DI' || !tableNo)) return res.status(400).json({ok:false,message:'A custom table name and Dining order type are required.'});
+    const invoiceLessPosAddMore = isAddMore && !invoiceNo;
+    if (isAddMore && (!tableNo || body.forceNewInvoice === true)) return res.status(409).json({ok:false,message:'Reopen the existing bill before adding items.'});
 
 
     // forceNewInvoice: true means the frontend explicitly wants a brand-new
@@ -3671,7 +3681,7 @@ const confirmCartHandler = async (req, res) => {
       invoiceNo = '';
     }
 
-    if (orderTypeVal === 'TA' && !invoiceNo) {
+    if (orderTypeVal === 'TA' && !invoiceNo && !isAddMore) {
       const serialResult = await pool.request().query("SELECT SeriNo FROM Tbl_Serials WHERE SeriCode = 'TA'");
       if (serialResult.recordset.length > 0) {
         const currentSerial = parseInt(serialResult.recordset[0].SeriNo);
@@ -3714,7 +3724,66 @@ const confirmCartHandler = async (req, res) => {
 
     try {
       await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
-      if (invoiceNo && !forceNewInvoice) {
+      // Resolve named Dining orders against the master inside the same transaction.
+      // Define Table names intentionally have no master row; never UPDATE a phantom row.
+      if (orderTypeVal === 'DI' && tableNo) {
+        const master = await new sql.Request(transaction)
+          .input('name',sql.NVarChar(50),tableNo).query(`
+            SELECT TOP 1 TableNo FROM dbo.Tbl_Tables WITH(UPDLOCK,HOLDLOCK)
+            WHERE LTRIM(RTRIM(TableNo))=@name`);
+        const registeredTable = master.recordset.length > 0;
+        if (registeredTable && isCustomTable) {
+          const error=new Error('This custom name belongs to a registered table. Select that table or use another name.');
+          error.number=50017;throw error;
+        }
+        isCustomTable = !registeredTable;
+        console.log('[Confirm table resolution]', { tableNo, registeredTable, isCustomTable, isAddMore });
+      }
+      if(isCustomTable && !isAddMore) {
+        // A custom order must not occupy or merge into a registered/active table.
+        const collision=await new sql.Request(transaction).input('name',sql.NVarChar(50),tableNo).query(`
+          SELECT TOP 1 TableNo AS Name FROM dbo.Tbl_Tables WITH(UPDLOCK,HOLDLOCK)
+          WHERE LTRIM(RTRIM(TableNo))=@name
+          UNION ALL
+          SELECT TOP 1 TableNo FROM dbo.Tbl_HoldUps WITH(UPDLOCK,HOLDLOCK)
+          WHERE LTRIM(RTRIM(TableNo))=@name AND ISNULL(CANCEL,0)=0
+          UNION ALL
+          SELECT TOP 1 TabelNo FROM dbo.Tbl_HoldUpsCloud WITH(UPDLOCK,HOLDLOCK)
+          WHERE LTRIM(RTRIM(TabelNo))=@name AND (IsPaid=0 OR IsPaid IS NULL)`);
+        if(collision.recordset.length){const error=new Error('This name belongs to an existing table or open bill. Choose another name or reopen that bill.');error.number=50017;throw error;}
+      }
+      const posBaseline = new Map();
+      if (invoiceLessPosAddMore) {
+        const posted = await new sql.Request(transaction).input('table',sql.NVarChar(50),tableNo).query(`
+          SELECT ItemCode, Qty, SalesPrice, CloudInvNo FROM dbo.Tbl_HoldUps WITH(UPDLOCK,HOLDLOCK)
+          WHERE LTRIM(RTRIM(TableNo))=@table AND ISNULL(CANCEL,0)=0`);
+        if (!posted.recordset?.length || posted.recordset.some(row=>String(row.CloudInvNo??'').trim())) {
+          const error=new Error('The existing POS bill changed or closed. Reopen it before adding items.');error.number=50017;throw error;
+        }
+        for (const row of posted.recordset) {
+          const code=String(row.ItemCode??'').trim();
+          const list=posBaseline.get(code)||[];list.push(row);posBaseline.set(code,list);
+        }
+        const cloudRefs=await new sql.Request(transaction).input('table',sql.NVarChar(50),tableNo).query(`
+          SELECT InvoiceNo FROM dbo.Tbl_HoldUpsCloud WITH(UPDLOCK,HOLDLOCK)
+          WHERE LTRIM(RTRIM(TabelNo))=@table AND (IsPaid=0 OR IsPaid IS NULL)`);
+        if(cloudRefs.recordset.some(row=>String(row.InvoiceNo??'').trim())) {
+          const error=new Error('This table has a different cloud bill. Reopen it before adding items.');error.number=50017;throw error;
+        }
+        const protectedItems=await new sql.Request(transaction).input('table',sql.NVarChar(50),tableNo).query(`
+          SELECT TOP 1 h.ItemCode FROM dbo.Tbl_HoldUps h WITH(UPDLOCK,HOLDLOCK)
+          INNER JOIN dbo.Tbl_MenuItems m ON m.MenuItmId=h.ItemCode
+          WHERE LTRIM(RTRIM(h.TableNo))=@table AND ISNULL(h.CANCEL,0)=0
+          AND (ISNULL(m.SetMenu,0)=1 OR ISNULL(m.ComboItem,0)=1 OR ISNULL(m.AskForPrice,0)=1)`);
+        if(protectedItems.recordset.length && normalizedItems.some(item=>posBaseline.has(item.ItemCode))) {
+          const error=new Error('This POS bill contains protected items. Add a different item code only.');error.number=50017;throw error;
+        }
+        // Blank invoice is represented by one space for NOT NULL legacy columns.
+        // This is not a generated invoice and is never used to allocate a TA number.
+        invoiceNo=' ';
+      }
+
+      if (invoiceNo && !forceNewInvoice && !invoiceLessPosAddMore) {
         try { await openItems.validateAddMore(transaction,sql,invoiceNo,tableNo,items); }
         catch (error) {
           // Preserve actionable business validation without relabelling database failures.
@@ -3771,7 +3840,7 @@ const confirmCartHandler = async (req, res) => {
         }
       }
 
-      if (!invoiceNo) {
+      if (!invoiceNo && !isAddMore) {
         const sriLankaNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
         const datePart = sriLankaNow.toISOString().slice(0, 10).replace(/-/g, '');
 
@@ -3792,7 +3861,7 @@ const confirmCartHandler = async (req, res) => {
 
       // ─── FIX: For TA orders, TableGrpID must be space " " ──────────────────
       let resolvedTableGrpId;
-      if (orderTypeVal === 'TA') {
+      if (orderTypeVal === 'TA' || isCustomTable) {
         resolvedTableGrpId = " ";  // TA orders → space, never null
       } else {
         resolvedTableGrpId = tableGrpId;
@@ -3817,7 +3886,12 @@ const confirmCartHandler = async (req, res) => {
           WHERE TabelNo = @TabelNo AND InvoiceNo = @InvoiceNo AND ItemCode = @ItemCode AND (IsPaid = 0 OR IsPaid IS NULL)
         `);
 
-        const existingQty = Number(existing.recordset?.[0]?.QTY ?? 0);
+        const baselineRows = posBaseline.get(item.ItemCode) || [];
+        if (invoiceLessPosAddMore && baselineRows.some(row=>Math.abs(Number(row.SalesPrice)-item.SalesPrice)>0.005)) {
+          const error=new Error('The POS item price changed. Reopen the bill.');error.number=50017;throw error;
+        }
+        const postedQty = baselineRows.reduce((sum,row)=>sum+Number(row.Qty),0);
+        const existingQty = Number(existing.recordset?.[0]?.QTY ?? postedQty);
         const rowExists = (existing.recordset?.length ?? 0) > 0;
 
         if (rowExists) {
@@ -3865,7 +3939,8 @@ const confirmCartHandler = async (req, res) => {
           `);
         }
 
-        const deltaQty = rowExists ? (item.QTY - existingQty) : item.QTY;
+        const deltaQty = (rowExists || invoiceLessPosAddMore) ? (item.QTY - existingQty) : item.QTY;
+        if (invoiceLessPosAddMore && deltaQty < 0) { const error=new Error('The POS bill quantity changed. Reopen the bill.');error.number=50017;throw error; }
         if (deltaQty !== 0 && !comboCodes.has(item.ItemCode)) {
           // Guard: invoiceNo must be a non-empty string here. An empty string is
           // sent as NULL by the mssql driver for NVarChar, violating the NOT NULL
@@ -3929,7 +4004,7 @@ const confirmCartHandler = async (req, res) => {
       }
 
     const isTakeAwayTable = tableNo && tableNo.toString().toUpperCase().startsWith('TA');
-if (orderTypeVal !== 'TA' && tableNo && !isTakeAwayTable && tableNo !== 'TA-PENDING') {
+if (!isCustomTable && orderTypeVal !== 'TA' && tableNo && !isTakeAwayTable && tableNo !== 'TA-PENDING') {
   await setTableVaccantState(transaction, tableNo, 'N');
 }
       const confirmResult = {

@@ -594,9 +594,10 @@ const ItemCard = ({
 
 export default function ItemSelection() {
   const router = useRouter();
-  const { tableName, localPax, foreignPax, status, floor, fromBilling, tableNo, invoiceNo, orderType: routeOrderType } =
+  const { customTable, tableName, localPax, foreignPax, status, floor, fromBilling, tableNo, invoiceNo, orderType: routeOrderType } =
     useLocalSearchParams<{
       tableName: string;
+      customTable?: string;
       localPax: string;
       foreignPax: string;
       status?: string;
@@ -1464,6 +1465,7 @@ export default function ItemSelection() {
               router.push({
                 pathname: '/Screens/cart',
                 params: {
+                  customTable: customTable === '1' ? '1' : '',
                   tableName:   tableName   || '',
                   tableNo:     String(tableNo || tableName || ''),
                   invoiceNo:   String(invoiceNo || ''),

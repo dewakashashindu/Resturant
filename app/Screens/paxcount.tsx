@@ -26,6 +26,7 @@ export default function PaxCountScreen() {
   // Receives both regular Dining navigation and the Menu Card table flow.
   const {
     tableName,
+    customTable,
     floor,
     menuFlow,
     groupId,
@@ -36,6 +37,7 @@ export default function PaxCountScreen() {
     existingForeignPax,
   } = useLocalSearchParams<{
     tableName: string;
+    customTable?: string;
     floor?: string;
     menuFlow?: string;
     groupId?: string;
@@ -155,6 +157,7 @@ export default function PaxCountScreen() {
       pathname: '/Screens/selectitems',
       params: {
         tableName: tableName || '',
+        customTable: customTable === '1' ? '1' : '',
         localPax: localPaxValue,
         foreignPax: foreignPaxValue,
         floor: floor || '',

@@ -53,6 +53,7 @@ export default function BillingScreen() {
     fromCart,
     billFingerprint: routeBillFingerprint,
     forceRefresh,
+    customTable,
   } = useLocalSearchParams<{
     tableName?: string;
     tableNo?: string;
@@ -64,6 +65,7 @@ export default function BillingScreen() {
     fromCart?: string;
     billFingerprint?: string;
     forceRefresh?: string;
+    customTable?: string;
   }>();
 
   const { width, height } = useWindowDimensions();
@@ -2071,12 +2073,12 @@ const goBack = useCallback(() => {
                     String(useOrderStore.getState().lastConfirmedOrder?.orderType ?? '') ||
                     'DI';
 
-                  if (!lastConfirmedOrder && cartItems.length > 0) {
+                  if (displayedItems.length > 0) {
                     const activeTable = String(
                       tableName ?? tableNo ?? '',
                     ).trim();
                     const activeInvoice = String(
-                      routeInvoiceNo ?? dbInvoiceNo ?? '',
+                      dbInvoiceNo ?? routeInvoiceNo ?? '',
                     ).trim();
                     useOrderStore.getState().setLastConfirmedOrder({
                       orderType: activeOrderType,
@@ -2087,7 +2089,7 @@ const goBack = useCallback(() => {
                       fPax: resolvePaxValue(dbFPax, foreignPax),
                       invoiceNo: activeInvoice || undefined,
                       createdAt: new Date().toISOString(),
-                      items: cartItems.map((item) => ({
+                      items: displayedItems.map((item) => ({
                         menuItemCode: item.menuItemCode,
                         menuItmDes: item.menuItmDes ?? '',
                         salesPrice: item.salesPrice ?? 0,
@@ -2138,8 +2140,8 @@ const goBack = useCallback(() => {
                       tableName: resolvedTableName,
                       tableNo: resolvedTableNo,
                       invoiceNo: String(
-                        routeInvoiceNo ??
-                          dbInvoiceNo ??
+                        dbInvoiceNo ??
+                          routeInvoiceNo ??
                           lastConfirmedOrder?.invoiceNo ??
                           '',
                       ),
@@ -2153,6 +2155,7 @@ const goBack = useCallback(() => {
                       fromBilling: '1',
                       status: 'Active',
                       orderType: activeOrderType,
+                      customTable: customTable === '1' ? '1' : '',
                     },
                   });
                 }}

@@ -25,6 +25,7 @@ export default function CartScreen() {
   const router = useRouter();
   const {
     tableName,
+    customTable,
     tableId,
     tableNo,          // ← extracted so handleConfirm can use it for fromBilling
     localPax,
@@ -40,6 +41,7 @@ export default function CartScreen() {
     menuCardOrder,
   } = useLocalSearchParams<{
     tableName?: string;
+    customTable?: string;
     tableId?: string;
     tableNo?: string;
     localPax?: string;
@@ -202,7 +204,9 @@ export default function CartScreen() {
       .map((item) => ({ ...item, isExisting: false }));
   }, [cartItems, confirmedQtyByCode, displayCartItems, isFromBilling, lastConfirmedOrder]);
 
-  const currentInvoiceNo = routeInvoiceNo
+  const currentInvoiceNo = isFromBilling && routeInvoiceNo !== undefined
+    ? String(routeInvoiceNo).trim()
+    : routeInvoiceNo
     ? String(routeInvoiceNo)
     : lastConfirmedOrder?.invoiceNo
       ? String(lastConfirmedOrder.invoiceNo)
@@ -455,6 +459,7 @@ export default function CartScreen() {
           foreignPax: displayForeignPax,
           floor: floor ?? '',
           status: status ?? '',
+          customTable: customTable === '1' ? '1' : '',
         },
       });
       return;
@@ -479,11 +484,9 @@ export default function CartScreen() {
     //   TA orders send ''  ; dine-in orders send tableName ?? displayTable.
     const finalTableNo: string = isFromBilling
       ? (
-          lastConfirmedOrder?.tableNo !== undefined
-            ? String(lastConfirmedOrder.tableNo)       // server-assigned ('' for TA)
-            : tableNo !== undefined
-              ? String(tableNo)                         // route param from BillingScreen
-              : String(tableName ?? '')                 // last resort
+          tableNo !== undefined
+            ? String(tableNo)       // server-assigned ('' for TA) / route param from BillingScreen
+            : String(tableName ?? '')                 // last resort
         )
       : orderType === 'TA'
         ? ''
@@ -517,6 +520,7 @@ export default function CartScreen() {
 
     // ── Build API payload ─────────────────────────────────────────────────────
     const payload = {
+      customTable: customTable === '1',
       OrderType: finalOrderType,
       orderType: finalOrderType,
       TableNo: finalTableNo,
@@ -540,6 +544,7 @@ export default function CartScreen() {
       // A hint only - the server resolves which invoice the table's bill
       // carries, so a POS-opened bill with no invoice still appends to it.
       existingInvoiceNo: isFromBilling ? currentInvoiceNo : null,
+      mode: isFromBilling ? 'add-more' : 'new',
       // Tell the server this is a brand-new order — do NOT reuse any old open
       // invoice for this table (prevents stale-bill append after app restart).
       comboRequestId: useCartStore.getState().checkoutRequestId,
@@ -656,6 +661,7 @@ export default function CartScreen() {
           fromBilling: isFromBilling ? '1' : undefined,
           fromCart: isFromBilling ? '1' : undefined,
           forceRefresh: Date.now().toString(),
+          customTable: customTable === '1' ? '1' : '',
         },
       });
     } catch (error) {
@@ -1183,8 +1189,10 @@ export default function CartScreen() {
                       foreignPax: displayForeignPax,
                       floor: floor ?? '',
                       status: status ?? '',
+                      customTable: customTable === '1' ? '1' : '',
                       invoiceNo: currentInvoiceNo ?? '',
                       fromBilling: isFromBilling ? '1' : undefined,
+                      orderType: String(orderType ?? lastConfirmedOrder?.orderType ?? 'DI'),
                     },
                   })
                 }

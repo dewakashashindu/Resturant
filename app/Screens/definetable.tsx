@@ -20,7 +20,7 @@ export default function DefineTableScreen() {
 
     router.push({
       pathname: '/Screens/paxcount',
-      params: { tableName: tableName.trim() } // Forwarding the variable here
+      params: { tableName: tableName.trim(), customTable: '1' } // Forwarding the variable here
     });
   };
 
