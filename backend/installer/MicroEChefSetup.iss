@@ -242,6 +242,26 @@ begin
     RaiseException('Could not write the service configuration.');
 end;
 
+// Explicit 64-bit registry view: do not infer installation from a redirected DLL path.
+function IsVCRuntimeX64Installed(): Boolean;
+var
+  Installed: Cardinal;
+  Version: String;
+begin
+  Result := False;
+  Installed := 0;
+  Version := '';
+  if RegQueryDWordValue(HKLM64,
+    'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64',
+    'Installed', Installed) then
+    Result := Installed = 1;
+  RegQueryStringValue(HKLM64,
+    'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64',
+    'Version', Version);
+  Log('VC++ x64 registry detection: Installed=' + IntToStr(Installed) +
+    ', Version=' + Version);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   PortNumber: Integer;
@@ -274,9 +294,9 @@ begin
     Result := '.NET Framework 4.6.2 or later and the Framework C# compiler are required.';
     Exit;
   end;
-  if not FileExists(ExpandConstant('{sys}\vcruntime140.dll')) then
+  if not IsVCRuntimeX64Installed() then
   begin
-    Result := 'Install the Microsoft Visual C++ Redistributable x64 before continuing.';
+    Result := 'Microsoft Visual C++ Redistributable x64 was not detected in the 64-bit registry. Install or repair it, then run Setup again.';
     Exit;
   end;
   if (Trim(EditServer.Text) = '') or (Trim(EditUser.Text) = '') or (Trim(EditDb.Text) = '') then
